@@ -1,0 +1,1250 @@
+/**
+ * Soniox Translator PWA Stylesheet
+ * Liquid Glassmorphism & Square Gem-Like Controls
+ * Calming Green Landscape Theme
+ */
+
+:root {
+  /* Gemstone Emerald Palette */
+  --gem-emerald-light: #6ee7b7;
+  --gem-emerald-1: #34d399;
+  --gem-emerald-2: #10b981;
+  --gem-emerald-3: #059669;
+  --gem-emerald-4: #047857;
+  --gem-emerald-dark: #064e3b;
+  --gem-emerald-glow: rgba(16, 185, 129, 0.45);
+  
+  /* Gemstone Ruby Palette */
+  --gem-ruby-light: #fca5a5;
+  --gem-ruby-1: #f87171;
+  --gem-ruby-2: #ef4444;
+  --gem-ruby-3: #dc2626;
+  --gem-ruby-4: #b91c1c;
+  --gem-ruby-dark: #7f1d1d;
+  --gem-ruby-glow: rgba(239, 68, 68, 0.45);
+
+  /* Liquid Glass Values */
+  --liquid-glass-bg: rgba(255, 255, 255, 0.72);
+  --liquid-glass-border: rgba(255, 255, 255, 0.8);
+  --liquid-glass-blur: blur(26px) saturate(190%);
+  --liquid-glass-shadow: 0 12px 36px rgba(10, 35, 22, 0.22);
+  
+  /* Text & Accents */
+  --text-dark: #112217;
+  --text-muted: #52796f;
+  --border-light: rgba(255, 255, 255, 0.6);
+  --border-subtle: rgba(255, 255, 255, 0.4);
+}
+
+/* Global Resets */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #1b4332;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+/* App Mobile Frame */
+.mobile-app-wrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  background-color: #1b4332;
+}
+
+/* Serene Calming Green Landscape Backdrop */
+.landscape-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  /* background-image: url('../images/calming-green-landscape.jpg');
+  background-size: 100%; */
+  background-position: center 30%;
+  background-repeat: no-repeat;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.landscape-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg, 
+    rgba(20, 45, 32, 0.35) 0%, 
+    rgba(12, 32, 22, 0.12) 40%, 
+    rgba(10, 28, 18, 0.45) 100%
+  );
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+}
+
+/* Translation Sheet Card (Liquid Glass - 100% Edge-to-Edge on Mobile) */
+.translation-sheet.liquid-glass {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 0;
+  background: var(--liquid-glass-bg);
+  backdrop-filter: var(--liquid-glass-blur);
+  -webkit-backdrop-filter: var(--liquid-glass-blur);
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  border-bottom: 1px solid var(--liquid-glass-border);
+  box-shadow: 
+    0 8px 32px rgba(10, 35, 22, 0.16), 
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.06);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Upper Transcription Pane safe area padding on mobile */
+.pane-transcription {
+  padding-top: max(14px, env(safe-area-inset-top));
+}
+
+/* Individual Sheet Panes */
+.sheet-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  overflow: hidden;
+  min-height: 0;
+  position: relative;
+}
+
+/* "Jump to latest" pill shown when the user has scrolled up during live text */
+.jump-latest-btn {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--gem-emerald-3);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.jump-latest-btn[hidden] {
+  display: none;
+}
+
+.jump-latest-btn:active {
+  transform: scale(0.95);
+}
+
+.pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.pane-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+
+.pane-icon-btn.gem-icon-btn {
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.08);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--gem-emerald-3);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.pane-icon-btn.gem-icon-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+/* Floating Options Popover Menu (Liquid Glass) */
+.options-popover-menu.liquid-glass-popover {
+  position: absolute;
+  top: 38px;
+  right: 0;
+  width: 180px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 14px;
+  box-shadow: 
+    0 12px 35px rgba(10, 35, 22, 0.22), 
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  padding: 6px 0;
+  z-index: 500;
+  animation: popoverFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes popoverFadeIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.options-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-dark);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.options-menu-item:hover, .options-menu-item:active {
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+.gem-menu-icon {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
+  color: var(--gem-emerald-3) !important;
+}
+
+/* Pane Content & Scroll */
+.pane-content {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  scroll-behavior: smooth;
+  user-select: text;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pane-content::-webkit-scrollbar {
+  width: 4px;
+}
+.pane-content::-webkit-scrollbar-thumb {
+  background: rgba(82, 121, 111, 0.4);
+  border-radius: 4px;
+}
+
+.empty-state-text {
+  color: var(--text-muted);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding-top: 4px;
+  opacity: 0.9;
+}
+
+.pane-text-body {
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--text-dark);
+  word-break: break-word;
+}
+
+.final-words {
+  color: var(--text-dark);
+}
+
+.interim-words {
+  color: var(--gem-emerald-3);
+  opacity: 0.9;
+  font-style: italic;
+  margin-left: 2px;
+}
+
+/* Rotate Text Transformation for Upper Pane */
+.pane-rotated {
+  transform: rotate(180deg);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Speaker Diarization Badges (Subtle pill styling) */
+.speaker-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  border-radius: 9999px !important;
+  padding: 3px 12px;
+  display: inline-block;
+}
+
+.speaker-badge-green {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #047857 !important;
+  border: 1px solid rgba(16, 185, 129, 0.28) !important;
+}
+
+.speaker-badge-blue {
+  background: rgba(59, 130, 246, 0.16) !important;
+  color: #1d4ed8 !important;
+  border: 1px solid rgba(59, 130, 246, 0.28) !important;
+}
+
+.speaker-badge-amber {
+  background: rgba(245, 158, 11, 0.16) !important;
+  color: #b45309 !important;
+  border: 1px solid rgba(245, 158, 11, 0.28) !important;
+}
+
+.speaker-badge-purple {
+  background: rgba(168, 85, 247, 0.16) !important;
+  color: #7e22ce !important;
+  border: 1px solid rgba(168, 85, 247, 0.28) !important;
+}
+
+/* Middle Divider Line (Liquid Light) */
+.sheet-divider.liquid-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg, 
+    transparent, 
+    rgba(255, 255, 255, 0.9) 25%, 
+    rgba(255, 255, 255, 0.9) 75%, 
+    transparent
+  );
+  box-shadow: 0 1px 2px rgba(255, 255, 255, 0.6);
+  width: 100%;
+  flex-shrink: 0;
+}
+
+/* Bottom Control Deck */
+.bottom-control-deck {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+/* Language Selector Bar (Faceted Crystal Tiles) */
+.language-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px 20px 8px 20px;
+}
+
+.gem-tile-btn {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px; /* Square gem-cut tile */
+  padding: 10px 24px;
+  min-width: 115px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gem-emerald-dark);
+  box-shadow: 
+    inset 1px 1px 1px rgba(255, 255, 255, 0.95),
+    inset -1px -1px 2px rgba(0, 0, 0, 0.1),
+    0 4px 14px rgba(0, 30, 15, 0.14);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gem-tile-btn:active {
+  transform: scale(0.96);
+  box-shadow: 
+    inset 1.5px 1.5px 3px rgba(0, 0, 0, 0.15),
+    0 2px 6px rgba(0, 30, 15, 0.1);
+}
+
+.lang-arrow-icon {
+  color: #ffffff;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* Floating Action Controls Container */
+.action-controls-container {
+  padding: 8px 20px 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --- GEMSTONE SQUARE BUTTONS --- */
+
+/* Base Square Gem Button */
+.gem-btn-square {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px; /* Square gem cut */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+/* Quartz / Smoky Crystal Square Gem (Settings) */
+.gem-btn-quartz {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(235, 245, 240, 0.65) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--gem-emerald-dark);
+  box-shadow: 
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset -1.5px -1.5px 2px rgba(0, 0, 0, 0.12),
+    0 6px 18px rgba(0, 25, 12, 0.16);
+}
+
+.gem-btn-quartz:active {
+  transform: scale(0.94);
+  box-shadow: 
+    inset 2px 2px 4px rgba(0, 0, 0, 0.22),
+    0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+/* Emerald Gem Square (Save to History, Done) */
+.gem-btn-emerald-square {
+  background: linear-gradient(135deg, #34d399 0%, #059669 45%, #047857 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, 0.85),
+    inset -1.5px -1.5px 2px rgba(4, 78, 59, 0.75),
+    0 6px 18px var(--gem-emerald-glow);
+}
+
+.gem-btn-emerald-square:active {
+  transform: scale(0.94);
+  box-shadow: 
+    inset 2px 2px 4px rgba(0, 0, 0, 0.45),
+    0 2px 8px var(--gem-emerald-glow);
+}
+
+/* Ruby Gem Square (Discard) */
+.gem-btn-ruby-square {
+  background: linear-gradient(135deg, #f87171 0%, #ef4444 45%, #b91c1c 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, 0.85),
+    inset -1.5px -1.5px 2px rgba(127, 29, 29, 0.75),
+    0 6px 18px var(--gem-ruby-glow);
+}
+
+.gem-btn-ruby-square:active {
+  transform: scale(0.94);
+  box-shadow: 
+    inset 2px 2px 4px rgba(0, 0, 0, 0.45),
+    0 2px 8px var(--gem-ruby-glow);
+}
+
+/* Base Wide Gem Button (Cut Crystal Rectangle) */
+.gem-btn-wide {
+  flex: 1;
+  margin: 0 12px;
+  height: 52px;
+  border-radius: 14px; /* Square gem-cut with beveled corners */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+/* Emerald Gem Wide Rectangle (Start, Resume) */
+.gem-btn-emerald {
+  background: linear-gradient(135deg, #34d399 0%, #059669 45%, #047857 100%);
+  color: #ffffff;
+  box-shadow: 
+    inset 1.5px 1.5px 1.5px rgba(255, 255, 255, 0.85),
+    inset -1.5px -1.5px 2.5px rgba(4, 78, 59, 0.75),
+    0 8px 22px var(--gem-emerald-glow);
+}
+
+.gem-btn-emerald:active {
+  transform: scale(0.98);
+  box-shadow: 
+    inset 2px 2px 4px rgba(0, 0, 0, 0.4),
+    0 3px 10px var(--gem-emerald-glow);
+}
+
+.gem-btn-wide .gem-icon {
+  font-size: 20px;
+  color: #ffffff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
+}
+
+.gem-btn-wide .action-pill-label {
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-left: 10px;
+  margin-right: auto;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  letter-spacing: 0.3px;
+}
+
+.gem-btn-wide .action-pill-timer {
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Ruby Gem Wide Rectangle (Recording Pause) */
+.gem-btn-ruby {
+  background: linear-gradient(135deg, #f87171 0%, #ef4444 45%, #b91c1c 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 
+    inset 1.5px 1.5px 1.5px rgba(255, 255, 255, 0.85),
+    inset -1.5px -1.5px 2.5px rgba(127, 29, 29, 0.75),
+    0 10px 26px var(--gem-ruby-glow);
+}
+
+.gem-btn-ruby:active {
+  transform: scale(0.98);
+}
+
+.gem-ruby-facet {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px; /* Square gem facet */
+  background: rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  color: #ffffff;
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.75);
+  animation: pulseGemFacet 2s infinite;
+}
+
+@keyframes pulseGemFacet {
+  0% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); }
+  70% { transform: scale(1.04); box-shadow: 0 0 0 8px rgba(255, 255, 255, 0); }
+  100% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+.pause-pill-label {
+  font-size: 17px;
+  font-weight: 800;
+  margin-left: 14px;
+  margin-right: auto;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.pause-pill-timer {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Controls Rows */
+.controls-row-idle,
+.controls-row-recording,
+.controls-row-paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 380px;
+}
+
+.controls-row-recording {
+  justify-content: center;
+}
+
+/* App Bottom Tab Bar (Liquid Glass Nav) */
+.bottom-tab-bar.liquid-glass-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 -4px 20px rgba(0, 30, 15, 0.1);
+  padding-top: 8px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+}
+
+.tab-item-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px 24px;
+  gap: 2px;
+  transition: color 0.15s ease;
+}
+
+.tab-icon {
+  font-size: 20px;
+}
+
+.tab-label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tab-item-btn.active {
+  color: var(--gem-emerald-4);
+}
+
+.tab-item-btn.active .tab-label {
+  font-weight: 800;
+}
+
+/* Mobile Toast Floating Pill (Liquid Glass) */
+.toast-container .toast {
+  font-size: 14px;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 12px !important;
+}
+
+/* Modal Liquid Glass Updates */
+.modal-content {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(28px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  box-shadow: 0 20px 50px rgba(10, 35, 22, 0.3) !important;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #34d399 0%, #059669 45%, #047857 100%) !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
+  box-shadow: 0 4px 14px var(--gem-emerald-glow) !important;
+  font-weight: 700;
+}
+
+@media (max-width: 576px) {
+  .modal-dialog {
+    margin: 16px;
+  }
+}
+
+/* Cell Phone Maximized 100% Width Edge-to-Edge Layout */
+@media (max-width: 767px) {
+  .translation-sheet.liquid-glass {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    margin-top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-top: none !important;
+    border-radius: 0 !important;
+  }
+
+  .sheet-pane {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+
+  .action-controls-container {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .controls-row-idle,
+  .controls-row-recording,
+  .controls-row-paused {
+    width: 100% !important;
+    max-width: 440px !important;
+  }
+}
+
+/* --- Text Size Bottom Sheet Modal (Matching Screenshot) --- */
+.modal-dialog-bottom-sheet {
+  margin: 0;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.text-size-sheet {
+  background: #ffffff !important;
+  border-top-left-radius: 28px !important;
+  border-top-right-radius: 28px !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.15) !important;
+  overflow: hidden;
+  animation: slideUpSheet 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideUpSheet {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.sheet-drag-handle {
+  width: 40px;
+  height: 5px;
+  background: #e2e8f0;
+  border-radius: 9999px;
+  margin: 12px auto 6px auto;
+}
+
+.text-size-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: #1e293b;
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+
+.text-size-value {
+  font-size: 22px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.text-size-a-small {
+  font-size: 14px;
+  font-weight: 700;
+  color: #94a3b8;
+  line-height: 1;
+}
+
+.text-size-a-large {
+  font-size: 22px;
+  font-weight: 700;
+  color: #94a3b8;
+  line-height: 1;
+}
+
+.text-size-range {
+  accent-color: #007aff;
+  cursor: pointer;
+  height: 6px;
+}
+
+.text-size-range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: #e2e8f0;
+  border-radius: 9999px;
+}
+
+.text-size-range::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #007aff;
+  box-shadow: 0 2px 6px rgba(0, 122, 255, 0.4);
+  border: 2px solid #ffffff;
+  margin-top: -7px;
+}
+
+.text-size-preset-btn {
+  flex: 1;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 11px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #475569;
+  text-align: center;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.text-size-preset-btn:hover, .text-size-preset-btn:active {
+  background: #f8fafc;
+  color: #1e293b;
+}
+
+.text-size-preset-btn.active {
+  border-color: #007aff !important;
+  background: #f0f7ff !important;
+  color: #007aff !important;
+  box-shadow: 0 0 0 1px #007aff !important;
+}
+
+@media (min-width: 768px) {
+  .modal-dialog-bottom-sheet {
+    position: relative;
+    max-width: 420px;
+    margin: 1.75rem auto;
+  }
+
+  .text-size-sheet {
+    border-radius: 24px !important;
+  }
+}
+
+/* Large Screen & Desktop Responsive Layout (Vertical Columns for Original & Translation) */
+@media (min-width: 768px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #0b1f17;
+  }
+
+  .mobile-app-wrapper {
+    max-width: 1200px;
+    width: 94vw;
+    height: 92vh;
+    height: 92dvh;
+    border-radius: 28px;
+    margin: auto;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  /* Two Vertical Columns Side-by-Side */
+  .translation-sheet.liquid-glass {
+    flex-direction: row;
+    /* width:auto (not 100%) so the side margins don't push the sheet past the frame */
+    width: auto;
+    margin: 20px 24px 0 24px;
+    border-radius: 24px;
+    border: 1px solid var(--liquid-glass-border);
+    padding-top: 0;
+  }
+
+  .sheet-pane {
+    flex: 1;
+    min-width: 0;
+    padding: 24px 32px;
+  }
+
+  .pane-title {
+    font-size: 13px;
+    letter-spacing: 1px;
+  }
+
+  .pane-text-body {
+    font-size: 21px;
+    line-height: 1.7;
+  }
+
+  .empty-state-text {
+    font-size: 19px;
+  }
+
+  /* Vertical Liquid Light Divider between Left & Right Columns */
+  .sheet-divider.liquid-divider {
+    width: 1px;
+    height: 100%;
+    min-height: 100%;
+    background: linear-gradient(
+      180deg, 
+      transparent, 
+      rgba(255, 255, 255, 0.9) 15%, 
+      rgba(255, 255, 255, 0.9) 85%, 
+      transparent
+    );
+    box-shadow: 1px 0 3px rgba(255, 255, 255, 0.45);
+    flex-shrink: 0;
+  }
+
+  /* Sliders/Options Button positioned at the top right corner of the whole sheet.
+     It lives in the left pane (which stays position:relative for its jump-to-latest pill),
+     so shift it across the equal-width right pane plus the 1px divider. */
+  .pane-actions {
+    position: absolute !important;
+    top: 20px;
+    right: calc(20px - 100% - 1px);
+    z-index: 100;
+  }
+
+  /* Let the shifted options button escape the left pane's clipping (text scrolls in .pane-content) */
+  .pane-transcription {
+    overflow: visible;
+  }
+
+  .pane-actions {
+    z-index: 100;
+  }
+
+  /* Centered Action Controls Deck */
+  .controls-row-idle,
+  .controls-row-recording,
+  .controls-row-paused {
+    max-width: 440px;
+  }
+
+  .language-bar {
+    padding-top: 18px;
+  }
+}
+
+/* --- View Switching: Translator / History --- */
+.history-only {
+  display: none !important;
+}
+
+body.view-history .translator-only {
+  display: none !important;
+}
+
+body.view-history .history-only {
+  display: flex !important;
+}
+
+/* --- Transcribe mode: single transcription pane, no translation UI --- */
+body.mode-transcribe .translate-mode-only {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  /* With the right-hand translation pane gone, keep the options button in the transcription pane's own corner */
+  body.mode-transcribe .pane-actions {
+    right: 20px;
+  }
+}
+
+/* --- Full-Screen History View --- */
+.translation-sheet.liquid-glass.history-view {
+  flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) 16px 0 16px;
+}
+
+.history-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px 14px 4px;
+  flex-shrink: 0;
+}
+
+.history-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--text-dark);
+  margin: 0 0 2px 0;
+}
+
+.history-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--gem-ruby-3);
+  border-radius: 9999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.history-clear-btn:hover {
+  background: rgba(254, 226, 226, 0.85);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 4px 20px 4px;
+  user-select: auto;
+}
+
+.history-card {
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 4px 14px rgba(10, 35, 22, 0.08);
+  padding: 14px 16px 10px 16px;
+  flex-shrink: 0;
+}
+
+.history-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.history-lang-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--gem-emerald-4);
+  border-radius: 9999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.history-date {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.history-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-block p {
+  margin: 2px 0 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-dark);
+  word-break: break-word;
+  user-select: text;
+}
+
+.history-block-trans .pane-title {
+  color: var(--gem-emerald-4);
+}
+
+.history-block-trans p {
+  font-weight: 500;
+}
+
+.history-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(82, 121, 111, 0.15);
+}
+
+.history-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  border-radius: 9999px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.history-action-btn:hover {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--gem-emerald-4);
+}
+
+.history-action-danger {
+  margin-left: auto;
+}
+
+.history-action-danger:hover {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--gem-ruby-3);
+}
+
+.history-empty {
+  margin: auto;
+  text-align: center;
+  color: var(--text-muted);
+  padding: 40px 16px;
+  max-width: 320px;
+}
+
+.history-empty i {
+  font-size: 48px;
+  opacity: 0.5;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.history-empty h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin-bottom: 6px;
+}
+
+.history-empty p {
+  font-size: 14px;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .translation-sheet.liquid-glass.history-view {
+    flex-direction: column;
+    padding: 24px 28px 0 28px;
+  }
+
+  /* Give the history view the vertical room the language bar/controls used */
+  body.view-history .translation-sheet.liquid-glass.history-view {
+    margin-bottom: 20px;
+  }
+
+  .history-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    align-content: start;
+  }
+}
+
+/* Language dropdowns styled as gem tiles */
+.gem-tile-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  width: 160px;
+  max-width: 42vw;
+  padding: 10px 32px 10px 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23064e3b' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 12px;
+  font-family: inherit;
+}
+
+.gem-tile-select:focus-visible {
+  outline: 2px solid var(--gem-emerald-2);
+  outline-offset: 2px;
+}
+
+.gem-tile-select option {
+  color: #112217;
+  background: #ffffff;
+  font-weight: 500;
+}
+
+/* --- Installed desktop app: Window Controls Overlay title bar --- */
+/* The native title bar is hidden in this mode, so we provide our own drag region. */
+.wco-titlebar {
+  display: none;
+}
+
+@media (display-mode: window-controls-overlay) {
+  .wco-titlebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: fixed;
+    top: env(titlebar-area-y, 0);
+    left: env(titlebar-area-x, 0);
+    width: env(titlebar-area-width, 100%);
+    height: env(titlebar-area-height, 33px);
+    padding: 0 12px;
+    z-index: 1000;
+    app-region: drag;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+
+  .wco-titlebar-icon {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  .wco-titlebar-title {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Push the app below the title bar / window buttons */
+  body {
+    padding-top: env(titlebar-area-height, 33px);
+  }
+
+  .mobile-app-wrapper {
+    height: calc(100vh - env(titlebar-area-height, 33px));
+    height: calc(100dvh - env(titlebar-area-height, 33px));
+  }
+}
+
+@media (display-mode: window-controls-overlay) and (min-width: 768px) {
+  .mobile-app-wrapper {
+    height: calc(92vh - env(titlebar-area-height, 33px));
+    height: calc(92dvh - env(titlebar-area-height, 33px));
+  }
+}

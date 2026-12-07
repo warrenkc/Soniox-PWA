@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b4332">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Soniox Translator">
+  <meta name="description" content="Soniox Real-Time Speech Translator PWA">
+
+  <!-- Apple iOS Mobile Web App Tags -->
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  
+  <!-- Favicons and Web App Manifest -->
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <title>Soniox Translator</title>
+
+  <!-- Bootstrap 5.3.3 CSS via CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+  
+  <!-- Bootstrap Icons 1.11.3 via CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" crossorigin="anonymous">
+
+  <!-- Custom Mobile First CSS -->
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+
+  <!-- Draggable title bar (only shown in installed desktop app with Window Controls Overlay) -->
+  <div class="wco-titlebar" aria-hidden="true">
+    <img src="./icons/favicon.png" alt="" class="wco-titlebar-icon" width="16" height="16">
+    <span class="wco-titlebar-title">Soniox Translator</span>
+  </div>
+
+  <!-- Main Mobile App Frame -->
+  <div class="mobile-app-wrapper">
+
+    <!-- Serene Calming Green Landscape Backdrop -->
+    <div class="landscape-backdrop" aria-hidden="true"></div>
+
+    <!-- Main Liquid Glass Translation Sheet -->
+    <main id="translatorView" class="translation-sheet liquid-glass translator-only">
+      
+      <!-- Upper Section: Transcription (Original Speech) -->
+      <section class="sheet-pane pane-transcription position-relative">
+        <div class="pane-header">
+          <span class="pane-title">TRANSCRIPTION</span>
+          <div class="pane-actions position-relative">
+            <button id="paneOptionsBtn" class="pane-icon-btn gem-icon-btn" type="button" aria-label="Options" aria-expanded="false">
+              <i class="bi bi-sliders"></i>
+            </button>
+
+            <!-- Floating Options Menu (Liquid Glass) -->
+            <div id="paneOptionsMenu" class="options-popover-menu liquid-glass-popover d-none">
+              <button id="menuRotateBtn" class="options-menu-item" type="button">
+                <i class="bi bi-arrow-clockwise gem-menu-icon"></i>
+                <span>Rotate text</span>
+              </button>
+              <button id="menuCopyOrigBtn" class="options-menu-item" type="button">
+                <i class="bi bi-copy gem-menu-icon"></i>
+                <span>Copy text</span>
+              </button>
+              <button id="menuCopyTransBtn" class="options-menu-item translate-mode-only" type="button">
+                <i class="bi bi-copy gem-menu-icon"></i>
+                <span id="menuCopyTransLabel">Copy English</span>
+              </button>
+              <button id="menuTextSizeBtn" class="options-menu-item" type="button">
+                <i class="bi bi-type gem-menu-icon"></i>
+                <span>Text size</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="origTranslateContainer" class="pane-content transcript-scrollable transcript-content">
+          <div class="empty-state-text">
+            <span>Transcribed text will appear here...</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Middle Divider Line (Liquid Light) -->
+      <div class="sheet-divider liquid-divider translate-mode-only"></div>
+
+      <!-- Lower Section: Live Translation (hidden in Transcribe mode) -->
+      <section class="sheet-pane pane-translation translate-mode-only">
+        <div class="pane-header">
+          <span id="transPaneTitle" class="pane-title">ENGLISH TRANSLATION</span>
+        </div>
+        <div id="targetTranslateContainer" class="pane-content transcript-scrollable transcript-content">
+          <div class="empty-state-text">
+            <span id="transPlaceholderText">Conversation in English will appear here...</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- History View (full-screen, switched via bottom tab bar) -->
+    <section id="historyView" class="translation-sheet liquid-glass history-view history-only" aria-labelledby="historyViewTitle">
+      <div class="history-header">
+        <div>
+          <h1 id="historyViewTitle" class="history-title">History</h1>
+          <span id="historyCount" class="pane-title">0 saved conversations</span>
+        </div>
+        <button id="clearHistoryBtn" type="button" class="history-clear-btn">
+          <i class="bi bi-trash3"></i> Clear all
+        </button>
+      </div>
+      <div id="historyListContainer" class="pane-content history-list"></div>
+    </section>
+
+    <!-- Bottom Controls Deck -->
+    <footer class="bottom-control-deck">
+
+      <!-- Language Selector Bar ("Any ➔ English" Crystal Tiles) -->
+      <div id="languageSelectorBar" class="language-bar translator-only">
+        <select id="sourceLangSelect" class="gem-tile-btn gem-tile-select" aria-label="Speech language (input)">
+          <option value="any">Auto-detect</option>
+        </select>
+        <div class="lang-arrow-icon translate-mode-only">
+          <i class="bi bi-arrow-right"></i>
+        </div>
+        <select id="targetLangSelect" class="gem-tile-btn gem-tile-select translate-mode-only" aria-label="Translation language (output)">
+          <option value="en">English</option>
+        </select>
+      </div>
+
+      <!-- Floating Action Controls (Square Gemstones) -->
+      <div class="action-controls-container translator-only">
+
+        <!-- STATE 1: IDLE CONTROLS (Square Gem-Cut Buttons) -->
+        <div id="controlsIdle" class="controls-row-idle">
+          <!-- Left: Settings square gem button -->
+          <button id="btnOpenSettings" class="gem-btn-square gem-btn-quartz" type="button" title="Settings" aria-label="Settings">
+            <i class="bi bi-gear-fill"></i>
+          </button>
+
+          <!-- Center: Main Start Listening Emerald Gem Rectangle -->
+          <button id="btnStartListening" class="gem-btn-wide gem-btn-emerald" type="button" aria-label="Start listening">
+            <i class="bi bi-mic-fill gem-icon"></i>
+            <span class="action-pill-label">Start</span>
+            <span id="timerIdle" class="action-pill-timer">0:00</span>
+          </button>
+
+          <!-- Right: Save to History Emerald Gem Square -->
+          <button id="btnSaveToHistory" class="gem-btn-square gem-btn-emerald-square" type="button" title="Save to History" aria-label="Save to History">
+            <i class="bi bi-floppy-fill"></i>
+          </button>
+        </div>
+
+        <!-- STATE 2: RECORDING CONTROLS (Faceted Ruby Gemstone) -->
+        <div id="controlsRecording" class="controls-row-recording d-none">
+          <button id="btnPauseRecording" class="gem-btn-wide gem-btn-ruby" type="button" aria-label="Pause recording">
+            <span class="gem-ruby-facet">
+              <i class="bi bi-pause-fill"></i>
+            </span>
+            <span class="pause-pill-label text-white">Pause</span>
+            <span id="timerRunning" class="pause-pill-timer font-monospace text-white-50">0:00</span>
+          </button>
+        </div>
+
+        <!-- STATE 3: PAUSED CONTROLS (Cut Crystal Gemstones) -->
+        <div id="controlsPaused" class="controls-row-paused d-none">
+          <!-- Left: Trash / Discard square ruby gem -->
+          <button id="btnDiscardRecording" class="gem-btn-square gem-btn-ruby-square" type="button" title="Discard" aria-label="Discard">
+            <i class="bi bi-trash3-fill"></i>
+          </button>
+
+          <!-- Center: Resume Emerald Gem Rectangle -->
+          <button id="btnResumeRecording" class="gem-btn-wide gem-btn-emerald" type="button" aria-label="Resume recording">
+            <i class="bi bi-play-fill gem-icon"></i>
+            <span class="action-pill-label">Resume</span>
+            <span id="timerPaused" class="action-pill-timer font-monospace">0:00</span>
+          </button>
+
+          <!-- Right: Finalize / Done Emerald Gem Square -->
+          <button id="btnDoneRecording" class="gem-btn-square gem-btn-emerald-square" type="button" title="Done" aria-label="Done">
+            <i class="bi bi-check-lg"></i>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- App Bottom Tab Bar (Liquid Glass Nav) -->
+      <nav id="bottomTabBar" class="bottom-tab-bar liquid-glass-nav">
+        <button id="tabHistory" class="tab-item-btn" type="button" aria-controls="historyView" aria-selected="false">
+          <i class="bi bi-clock-history tab-icon"></i>
+          <span class="tab-label">History</span>
+        </button>
+        <button id="tabTranscribe" class="tab-item-btn" type="button" aria-controls="translatorView" aria-selected="false">
+          <i class="bi bi-card-text tab-icon"></i>
+          <span class="tab-label">Transcribe</span>
+        </button>
+        <button id="tabTranslator" class="tab-item-btn active" type="button" aria-controls="translatorView" aria-selected="true">
+          <i class="bi bi-translate tab-icon"></i>
+          <span class="tab-label">Translator</span>
+        </button>
+      </nav>
+
+    </footer>
+
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content rounded-4 shadow border-0">
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold" id="settingsModalLabel">
+            <i class="bi bi-sliders2 me-2 text-primary"></i> Soniox Settings
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <form id="settingsForm" onsubmit="return false;">
+            
+            <!-- Soniox API Key -->
+            <div class="mb-3">
+              <label for="apiKeyInput" class="form-label fw-semibold">
+                Soniox API Key <span class="text-danger">*</span>
+              </label>
+              <div class="input-group">
+                <input type="password" class="form-control rounded-start-3" id="apiKeyInput" placeholder="Enter your Soniox API key..." autocomplete="off">
+                <button class="btn btn-outline-secondary rounded-end-3" type="button" id="toggleApiKeyVisibility" title="Show/Hide Key">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+              <div class="form-text">
+                Need an API key? Get one at <a href="https://console.soniox.com/" target="_blank" rel="noopener" class="text-primary text-decoration-none fw-medium">console.soniox.com</a>.
+              </div>
+            </div>
+
+            <!-- API Region -->
+            <div class="mb-3">
+              <label for="regionSelect" class="form-label fw-semibold">API Region</label>
+              <select class="form-select rounded-3" id="regionSelect">
+                <option value="us" selected>United States (default)</option>
+                <option value="eu">European Union</option>
+                <option value="jp">Japan</option>
+                <option value="in">India</option>
+              </select>
+              <div class="form-text">
+                Use an API key from a project created in the same region. Non-US regions must be enabled for your account in the Soniox Console.
+              </div>
+            </div>
+
+            <!-- Model Selection -->
+            <div class="mb-3">
+              <label for="modelSelect" class="form-label fw-semibold">Model</label>
+              <select class="form-select rounded-3" id="modelSelect">
+                <option value="stt-rt-v6" selected>stt-rt-v6 (Standard Production / Recommended)</option>
+                <option value="stt-rt-preview">stt-rt-preview (Ultra-low latency)</option>
+                <option value="stt-rt-v5">stt-rt-v5 (Standard Production)</option>
+              </select>
+            </div>
+
+            <!-- Audio Source Selector -->
+            <div class="mb-3">
+              <label for="audioSourceSelect" class="form-label fw-semibold">Audio Source</label>
+              <select class="form-select rounded-3" id="audioSourceSelect">
+                <option value="mic" selected>Microphone</option>
+                <option value="system">System Audio (screen / tab share)</option>
+                <option value="both">Microphone + System Audio</option>
+              </select>
+              <div class="form-text" id="audioSourceHelp">For system audio, choose a tab or entire screen when prompted and enable "Share audio". Desktop Chrome/Edge only.</div>
+            </div>
+
+            <!-- Audio Microphone Selector -->
+            <div class="mb-3" id="micSelectGroup">
+              <label for="micSelect" class="form-label fw-semibold">Microphone Input</label>
+              <select class="form-select rounded-3" id="micSelect">
+                <option value="">Default Microphone</option>
+              </select>
+            </div>
+
+            <!-- AI Features -->
+            <h6 class="fw-bold mt-4 mb-2 text-primary"><i class="bi bi-stars me-1"></i> AI Recognition</h6>
+            
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="settingDiarization" checked>
+              <label class="form-check-label" for="settingDiarization">
+                <strong>Speaker Diarization</strong>
+                <span class="d-block small text-muted">Identify distinct speakers.</span>
+              </label>
+            </div>
+
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="settingLangId" checked>
+              <label class="form-check-label" for="settingLangId">
+                <strong>Language Identification</strong>
+                <span class="d-block small text-muted">Detect spoken languages automatically.</span>
+              </label>
+            </div>
+
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="settingEndpoint" checked>
+              <label class="form-check-label" for="settingEndpoint">
+                <strong>Endpoint Detection</strong>
+                <span class="d-block small text-muted">Finalize pending words instantly on speech pause.</span>
+              </label>
+            </div>
+
+            <!-- Audio Processing -->
+            <h6 class="fw-bold mt-4 mb-2 text-primary"><i class="bi bi-soundwave me-1"></i> Audio Filters</h6>
+
+            <div class="row g-2 mb-3">
+              <div class="col-4">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="settingNoise" checked>
+                  <label class="form-check-label small" for="settingNoise">Noise Suppr.</label>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="settingEcho" checked>
+                  <label class="form-check-label small" for="settingEcho">Echo Cancel</label>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="settingGain" checked>
+                  <label class="form-check-label small" for="settingGain">Auto Gain</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Hints & Custom Vocabulary -->
+            <h6 class="fw-bold mt-4 mb-2 text-primary"><i class="bi bi-card-checklist me-1"></i> Hints & Vocabulary</h6>
+
+            <div class="mb-3">
+              <label for="settingLangHints" class="form-label small fw-semibold">Language Hints (comma-separated):</label>
+              <input type="text" class="form-control form-control-sm rounded-3" id="settingLangHints" placeholder="e.g. en, es, fr">
+            </div>
+
+            <div class="mb-3">
+              <label for="settingCustomTerms" class="form-label small fw-semibold">Custom Terms / Vocabulary:</label>
+              <textarea class="form-control form-control-sm rounded-3" id="settingCustomTerms" rows="2" placeholder="e.g. Soniox, Kubernetes, PostgreSQL"></textarea>
+            </div>
+
+          </form>
+        </div>
+        <div class="modal-footer border-top p-3">
+          <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" id="saveApiKeyBtn" class="btn btn-primary rounded-pill px-4">Save Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export / Document Modal -->
+  <div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 shadow border-0">
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold" id="exportModalLabel">
+            <i class="bi bi-box-arrow-up me-2 text-primary"></i> Export & Share
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4 d-flex flex-column gap-2">
+          <button id="exportTxtBtn" type="button" class="btn btn-outline-secondary text-start p-3 rounded-3 d-flex align-items-center gap-3">
+            <i class="bi bi-file-text fs-4 text-primary"></i>
+            <div>
+              <div class="fw-semibold">Plain Text (.txt)</div>
+              <small class="text-muted">Export original and translated conversation</small>
+            </div>
+          </button>
+          <button id="exportSrtBtn" type="button" class="btn btn-outline-secondary text-start p-3 rounded-3 d-flex align-items-center gap-3">
+            <i class="bi bi-badge-cc fs-4 text-primary"></i>
+            <div>
+              <div class="fw-semibold">Subtitles (.srt)</div>
+              <small class="text-muted">Timed subtitles with millisecond timestamps</small>
+            </div>
+          </button>
+          <button id="exportJsonBtn" type="button" class="btn btn-outline-secondary text-start p-3 rounded-3 d-flex align-items-center gap-3">
+            <i class="bi bi-braces fs-4 text-primary"></i>
+            <div>
+              <div class="fw-semibold">JSON (.json)</div>
+              <small class="text-muted">Full raw token data and speaker timecodes</small>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Text Size Bottom Sheet Modal (matching screenshot) -->
+  <div class="modal fade" id="textSizeModal" tabindex="-1" aria-labelledby="textSizeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-bottom-sheet">
+      <div class="modal-content text-size-sheet border-0 shadow">
+        <!-- Handle drag bar -->
+        <div class="sheet-drag-handle"></div>
+
+        <div class="modal-header border-0 pb-0 pt-1 px-4">
+          <h5 class="text-size-title" id="textSizeModalLabel">Text Size</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body px-4 pt-1 pb-4">
+          <!-- Size preview number -->
+          <div class="text-center my-3">
+            <span id="textSizeValueDisplay" class="text-size-value">18px</span>
+          </div>
+
+          <!-- Slider row -->
+          <div class="text-size-slider-row d-flex align-items-center gap-3 mb-4">
+            <span class="text-size-a-small">A</span>
+            <input type="range" class="form-range text-size-range" id="textSizeSlider" min="13" max="28" step="1" value="18">
+            <span class="text-size-a-large">A</span>
+          </div>
+
+          <!-- Preset buttons row -->
+          <div class="text-size-presets d-flex gap-3">
+            <button type="button" class="btn text-size-preset-btn" id="btnPresetSmall" data-size="14">Small</button>
+            <button type="button" class="btn text-size-preset-btn active" id="btnPresetDefault" data-size="18">Default</button>
+            <button type="button" class="btn text-size-preset-btn" id="btnPresetLarge" data-size="24">Large</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container position-fixed top-0 start-50 translate-middle-x p-3" style="z-index: 2000;"></div>
+
+  <!-- Bootstrap 5.3.3 JS Bundle via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+
+  <!-- Load Soniox Web SDK via CDN -->
+  <script type="module">
+    import { SonioxClient } from 'https://unpkg.com/@soniox/speech-to-text-web?module';
+    window.SonioxClient = SonioxClient;
+  </script>
+
+  <!-- Load App -->
+  <script type="module" src="./js/app.js"></script>
+
+</body>
+</html>
