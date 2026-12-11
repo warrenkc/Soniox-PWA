@@ -1,5 +1,5 @@
 // Soniox Translator PWA Service Worker
-const CACHE_NAME = 'soniox-translator-v2.2.0';
+const CACHE_NAME = 'soniox-translator-v2.3.0';
 
 const PRECACHE_ASSETS = [
   './',
@@ -19,7 +19,7 @@ const PRECACHE_ASSETS = [
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
-  'https://unpkg.com/@soniox/speech-to-text-web?module'
+  'https://unpkg.com/@soniox/client@2.6.0/dist/index.mjs'
 ];
 
 self.addEventListener('install', (event) => {

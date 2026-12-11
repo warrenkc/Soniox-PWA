@@ -721,7 +721,7 @@ function setupSonioxCallbacks() {
   });
 
   soniox.on('error', ({ status, message }) => {
-    if (status === 'api_key_missing') {
+    if (status === 'api_key_missing' || status === 'api_key_invalid') {
       if (modals.settings) modals.settings.show();
     }
     ui.showToast(`Error: ${message || status}`, 'danger');

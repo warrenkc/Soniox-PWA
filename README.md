@@ -1,6 +1,6 @@
 # Soniox Speech-to-Text Progressive Web App (PWA)
 
-A responsive, high-performance Progressive Web App (PWA) for real-time speech-to-text transcription and live translation powered by the official [Soniox Speech-to-Text Web SDK](https://github.com/soniox/speech-to-text-web). Built using **vanilla JavaScript**, **HTML5**, **CSS3**, and **Bootstrap 5.3**, delivered via CDN.
+A responsive, high-performance Progressive Web App (PWA) for real-time speech-to-text transcription and live translation powered by the official [Soniox Web SDK (`@soniox/client`)](https://soniox.com/docs/stt/SDKs/web-sdk). Built using **vanilla JavaScript**, **HTML5**, **CSS3**, and **Bootstrap 5.3**, delivered via CDN.
 
 Optimized to look and perform across **cell phones (iOS & Android)**, **iPads / Tablets**, and **PC desktop browsers**.
 
@@ -98,12 +98,9 @@ Soniox-PWA/
 
 ## 🛠️ Technology Stack & CDN Usage
 
-- **Soniox Speech-to-Text Web SDK**:
-  ```html
-  <script type="module">
-    import { SonioxClient } from 'https://unpkg.com/@soniox/speech-to-text-web?module';
-    ...
-  </script>
+- **Soniox Web SDK (`@soniox/client`)**, pinned to an exact version and imported in `js/soniox-service.js`. It sends the API key in the WebSocket handshake (`soniox-api-key` subprotocol), as Soniox requires from January 15, 2027:
+  ```js
+  import { SonioxClient } from 'https://unpkg.com/@soniox/client@2.6.0/dist/index.mjs';
   ```
 - **Bootstrap 5.3.3**:
   `https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css`
