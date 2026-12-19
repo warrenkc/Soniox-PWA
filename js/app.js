@@ -693,14 +693,26 @@ function syncTextSizeModalUI() {
 }
 
 // --- Rendering Panes ---
-function renderPanes() {
-  const allTokens = [...soniox.finalTokens, ...soniox.nonFinalTokens];
-  const trgName = LANGUAGE_NAMES[appSettings.targetLanguage] || 'English';
+// Soniox can deliver many results per second; coalesce them into at most one
+// DOM update per animation frame (and none while the tab is hidden).
+let renderScheduled = false;
 
+function renderPanes() {
+  if (renderScheduled) return;
+  renderScheduled = true;
+  requestAnimationFrame(() => {
+    renderScheduled = false;
+    renderPanesNow();
+  });
+}
+
+function renderPanesNow() {
+  const trgName = LANGUAGE_NAMES[appSettings.targetLanguage] || 'English';
   ui.renderTranslationPanes(
     elements.origTranslateContainer,
     elements.targetTranslateContainer,
-    allTokens,
+    soniox.finalTokens,
+    soniox.nonFinalTokens,
     {
       enableSpeakerDiarization: appSettings.enableSpeakerDiarization,
       targetLangName: trgName

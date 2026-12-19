@@ -178,42 +178,62 @@ export class UIManager {
     this.updateJumpButton(container);
   }
 
-  // --- Dual-Pane Translation Rendering ---
-  renderTranslationPanes(origContainer, transContainer, allTokens, options = {}) {
-    // Propagate speaker attribute to translation tokens if needed
-    let activeSpeaker = '1';
-    const processedTokens = allTokens.map(t => {
-      const clone = { ...t };
-      if (clone.speaker != null) {
-        activeSpeaker = clone.speaker;
-      } else if (clone.translation_status === 'translation') {
-        clone.speaker = activeSpeaker;
-      }
-      return clone;
-    });
-
-    const transcriptionTokens = processedTokens.filter(t => t.translation_status !== 'translation');
-    const translationTokens = processedTokens.filter(t => t.translation_status === 'translation');
-
-    const hasSpeakers = !!options.enableSpeakerDiarization && (
-      transcriptionTokens.some(t => t.speaker !== undefined && t.speaker !== null) ||
-      translationTokens.some(t => t.speaker !== undefined && t.speaker !== null)
-    );
-
+  // --- Dual-Pane Translation Rendering (incremental) ---
+  // Final tokens are append-only, so each one is written to the DOM exactly once.
+  // Only the short interim (non-final) tail is replaced on each update. This keeps
+  // per-result work tiny instead of rebuilding both panes' HTML for the whole session.
+  renderTranslationPanes(origContainer, transContainer, finalTokens, nonFinalTokens, options = {}) {
+    const diarizeSetting = !!options.enableSpeakerDiarization;
     const origPlaceholder = 'Transcribed text will appear here...';
-    const transPlaceholder = options.targetLangName
-      ? `Conversation in ${options.targetLangName} will appear here...`
-      : 'Conversation in English will appear here...';
+    const transPlaceholder = `Conversation in ${options.targetLangName || 'English'} will appear here...`;
 
-    if (hasSpeakers) {
-      this.renderDiarizedToPane(origContainer, transcriptionTokens, origPlaceholder);
-      this.renderDiarizedToPane(transContainer, translationTokens, transPlaceholder);
-    } else {
-      this.renderPlainToPane(origContainer, transcriptionTokens, origPlaceholder);
-      this.renderPlainToPane(transContainer, translationTokens, transPlaceholder);
+    let st = this._renderState;
+    const needsReset = !st
+      || st.finalsRef !== finalTokens
+      || finalTokens.length < st.processed
+      || st.diarizeSetting !== diarizeSetting
+      || st.orig.container !== origContainer
+      || st.trans.container !== transContainer;
+
+    if (needsReset) {
+      st = this._renderState = {
+        finalsRef: finalTokens,
+        processed: 0,
+        diarizeSetting,
+        diarized: false,
+        activeSpeaker: '1',
+        orig: this._createPane(origContainer, origPlaceholder),
+        trans: this._createPane(transContainer, transPlaceholder),
+      };
+    }
+    st.orig.placeholder = origPlaceholder;
+    st.trans.placeholder = transPlaceholder;
+
+    // Switch to speaker layout the first time a speaker shows up (rebuild once).
+    if (diarizeSetting && !st.diarized && this._anySpeaker(st, finalTokens, nonFinalTokens)) {
+      st.diarized = true;
+      st.processed = 0;
+      st.activeSpeaker = '1';
+      st.orig = this._createPane(origContainer, origPlaceholder);
+      st.trans = this._createPane(transContainer, transPlaceholder);
     }
 
-    if (allTokens.length === 0) {
+    // 1) Append only the new final tokens.
+    if (finalTokens.length > st.processed) {
+      const newTokens = finalTokens.slice(st.processed);
+      const resolved = this._resolveSpeakers(newTokens, st.activeSpeaker);
+      st.activeSpeaker = resolved.activeSpeaker;
+      this._appendFinals(st.orig, resolved.orig, st.diarized);
+      this._appendFinals(st.trans, resolved.trans, st.diarized);
+      st.processed = finalTokens.length;
+    }
+
+    // 2) Replace the interim tail.
+    const interim = this._resolveSpeakers(nonFinalTokens || [], st.activeSpeaker);
+    this._setInterim(st.orig, interim.orig, st.diarized);
+    this._setInterim(st.trans, interim.trans, st.diarized);
+
+    if (finalTokens.length === 0 && (!nonFinalTokens || nonFinalTokens.length === 0)) {
       // Fresh / cleared session: go back to following live text.
       this.resetFollow(origContainer);
       this.resetFollow(transContainer);
@@ -223,88 +243,165 @@ export class UIManager {
     this.scrollToBottom(transContainer);
   }
 
-  renderPlainToPane(container, tokens, placeholder) {
-    if (!container) return;
-
-    if (!tokens || tokens.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state-text">
-          <span>${this.escapeHtml(placeholder)}</span>
-        </div>
-      `;
-      return;
-    }
-
-    const finals = tokens.filter(t => t.is_final).map(t => this.escapeHtml(t.text)).join('');
-    const nonFinals = tokens.filter(t => !t.is_final).map(t => this.escapeHtml(t.text)).join('');
-
-    container.innerHTML = `
-      <div class="pane-text-body">
-        <span class="final-words">${finals}</span>
-        ${nonFinals ? `<span class="interim-words">${nonFinals}</span>` : ''}
-      </div>
-    `;
+  _anySpeaker(st, finals, nonFinals) {
+    // Matches the previous behaviour: translation tokens inherit a speaker, so any
+    // translation token (or any token carrying a speaker) enables the speaker layout.
+    const check = (t) => t.speaker != null || t.translation_status === 'translation';
+    for (let i = st.processed; i < finals.length; i++) if (check(finals[i])) return true;
+    if (nonFinals) for (const t of nonFinals) if (check(t)) return true;
+    return false;
   }
 
-  renderDiarizedToPane(container, tokens, placeholder) {
-    if (!container) return;
+  // Splits tokens into original/translation and fills in inherited speakers
+  // for translation tokens, without mutating the SDK's token objects.
+  _resolveSpeakers(tokens, activeSpeaker) {
+    const orig = [];
+    const trans = [];
+    for (const t of tokens) {
+      let speaker = t.speaker;
+      if (speaker != null) {
+        activeSpeaker = speaker;
+      } else if (t.translation_status === 'translation') {
+        speaker = activeSpeaker;
+      }
+      const item = { text: t.text || '', speaker: speaker ?? '1' };
+      (t.translation_status === 'translation' ? trans : orig).push(item);
+    }
+    return { orig, trans, activeSpeaker };
+  }
 
-    if (!tokens || tokens.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state-text">
-          <span>${this.escapeHtml(placeholder)}</span>
-        </div>
-      `;
+  // Groups consecutive items by speaker into [{ speaker, text }]
+  _runs(items) {
+    const runs = [];
+    let cur = null;
+    for (const it of items) {
+      if (!cur || cur.speaker !== it.speaker) {
+        cur = { speaker: it.speaker, text: '' };
+        runs.push(cur);
+      }
+      cur.text += it.text;
+    }
+    return runs;
+  }
+
+  _createPane(container, placeholder) {
+    const pane = {
+      container, placeholder, shownPlaceholder: null,
+      body: null, finalCount: 0, last: null, plainFinal: null, plainInterim: null, tempSegments: [],
+    };
+    if (container) this._showPlaceholder(pane);
+    return pane;
+  }
+
+  _showPlaceholder(pane) {
+    if (!pane.container) return;
+    pane.container.innerHTML = `<div class="empty-state-text"><span>${this.escapeHtml(pane.placeholder)}</span></div>`;
+    pane.shownPlaceholder = pane.placeholder;
+    pane.body = null;
+    pane.last = null;
+    pane.plainFinal = null;
+    pane.plainInterim = null;
+    pane.tempSegments = [];
+  }
+
+  _ensureBody(pane, diarized) {
+    if (pane.body) return;
+    pane.container.textContent = '';
+    pane.shownPlaceholder = null;
+    const body = document.createElement('div');
+    if (diarized) {
+      body.className = 'diarized-flow';
+    } else {
+      body.className = 'pane-text-body';
+      pane.plainFinal = document.createElement('span');
+      pane.plainFinal.className = 'final-words';
+      pane.plainFinal.appendChild(document.createTextNode(''));
+      pane.plainInterim = document.createElement('span');
+      pane.plainInterim.className = 'interim-words';
+      pane.plainInterim.hidden = true;
+      body.append(pane.plainFinal, ' ', pane.plainInterim);
+    }
+    pane.container.appendChild(body);
+    pane.body = body;
+  }
+
+  _createSegment(speaker) {
+    const speakerNum = parseInt(speaker, 10) || 1;
+    const color = this.speakerColors[(speakerNum - 1) % this.speakerColors.length];
+    const el = document.createElement('div');
+    el.className = 'speaker-segment mb-2';
+    el.innerHTML = `
+      <div class="speaker-pill-wrapper mb-1">
+        <span class="badge ${color.bg} rounded-pill py-1 px-2 speaker-badge">Speaker ${this.escapeHtml(speaker)}</span>
+      </div>
+      <div class="speaker-speech"><span class="final-words"></span> <span class="interim-words" hidden></span></div>`;
+    const finalEl = el.querySelector('.final-words');
+    finalEl.appendChild(document.createTextNode(''));
+    return { speaker, el, finalEl, interimEl: el.querySelector('.interim-words') };
+  }
+
+  _appendFinals(pane, items, diarized) {
+    if (!pane.container || items.length === 0) return;
+    this._clearInterim(pane);
+    this._ensureBody(pane, diarized);
+    pane.finalCount += items.length;
+
+    if (!diarized) {
+      pane.plainFinal.firstChild.appendData(items.map(i => i.text).join(''));
+      return;
+    }
+    for (const run of this._runs(items)) {
+      if (!pane.last || pane.last.speaker !== run.speaker) {
+        pane.last = this._createSegment(run.speaker);
+        pane.body.appendChild(pane.last.el);
+      }
+      pane.last.finalEl.firstChild.appendData(run.text);
+    }
+  }
+
+  _clearInterim(pane) {
+    for (const seg of pane.tempSegments) seg.el.remove();
+    pane.tempSegments = [];
+    if (pane.last && !pane.last.interimEl.hidden) {
+      pane.last.interimEl.textContent = '';
+      pane.last.interimEl.hidden = true;
+    }
+    if (pane.plainInterim && !pane.plainInterim.hidden) {
+      pane.plainInterim.textContent = '';
+      pane.plainInterim.hidden = true;
+    }
+  }
+
+  _setInterim(pane, items, diarized) {
+    if (!pane.container) return;
+
+    if (pane.finalCount === 0 && items.length === 0) {
+      if (pane.body || pane.shownPlaceholder !== pane.placeholder) this._showPlaceholder(pane);
       return;
     }
 
-    // Group consecutive tokens by speaker
-    const groups = [];
-    let currentGroup = null;
+    this._ensureBody(pane, diarized);
 
-    for (const token of tokens) {
-      const speakerId = token.speaker ?? '1';
-      if (!currentGroup || currentGroup.speaker !== speakerId) {
-        currentGroup = {
-          speaker: speakerId,
-          tokens: [token],
-          start_ms: token.start_ms,
-          language: token.language
-        };
-        groups.push(currentGroup);
-      } else {
-        currentGroup.tokens.push(token);
-        if (!currentGroup.language && token.language) {
-          currentGroup.language = token.language;
-        }
-      }
+    if (!diarized) {
+      const text = items.map(i => i.text).join('');
+      if (pane.plainInterim.textContent !== text) pane.plainInterim.textContent = text;
+      pane.plainInterim.hidden = !text;
+      return;
     }
 
-    let html = '<div class="diarized-flow">';
-    groups.forEach((group) => {
-      const speakerNum = parseInt(group.speaker, 10) || 1;
-      const colorStyle = this.speakerColors[(speakerNum - 1) % this.speakerColors.length];
-
-      const finals = group.tokens.filter(t => t.is_final).map(t => this.escapeHtml(t.text)).join('');
-      const nonFinals = group.tokens.filter(t => !t.is_final).map(t => this.escapeHtml(t.text)).join('');
-
-      html += `
-        <div class="speaker-segment mb-2">
-          <div class="speaker-pill-wrapper mb-1">
-            <span class="badge ${colorStyle.bg} ${colorStyle.text} rounded-pill py-1 px-2 speaker-badge">
-              Speaker ${this.escapeHtml(group.speaker)}
-            </span>
-          </div>
-          <div class="speaker-speech">
-            <span class="final-words">${finals}</span>
-            ${nonFinals ? `<span class="interim-words">${nonFinals}</span>` : ''}
-          </div>
-        </div>
-      `;
+    this._clearInterim(pane);
+    this._runs(items).forEach((run, idx) => {
+      if (idx === 0 && pane.last && pane.last.speaker === run.speaker) {
+        pane.last.interimEl.textContent = run.text;
+        pane.last.interimEl.hidden = !run.text;
+      } else {
+        const seg = this._createSegment(run.speaker);
+        seg.interimEl.textContent = run.text;
+        seg.interimEl.hidden = !run.text;
+        pane.body.appendChild(seg.el);
+        pane.tempSegments.push(seg);
+      }
     });
-    html += '</div>';
-
-    container.innerHTML = html;
   }
 
   // --- Copy Utilities ---

@@ -267,8 +267,7 @@ export class SonioxService {
         newFinals,
         newNonFinals,
         finalTokens: this.finalTokens,
-        nonFinalTokens: this.nonFinalTokens,
-        allTokens: [...this.finalTokens, ...this.nonFinalTokens]
+        nonFinalTokens: this.nonFinalTokens
       });
     });
 
