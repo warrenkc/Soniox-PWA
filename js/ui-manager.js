@@ -1,24 +1,60 @@
 /**
  * UIManager
- * Handles UI updates, dual-pane translation rendering, speaker grouping,
- * text rotation, text sizing, exports, and mobile toasts.
+ * Session timer, live transcript panes, text size and rotation, clipboard,
+ * file downloads and toasts.
  */
+const FONT_SIZE_KEY = 'soniox_font_size';
+const DEFAULT_FONT_SIZE = 18;
+const SPEAKER_COLORS = ['speaker-badge-green', 'speaker-badge-blue', 'speaker-badge-amber', 'speaker-badge-purple'];
+const TOAST_MS = { danger: 9000, warning: 5000 };
+const DEFAULT_TOAST_MS = 2800;
+const ACTION_TOAST_MS = 8000;
+
+/** Counts recorded time and shows it in every [data-timer] element. */
+class SessionTimer {
+  constructor() {
+    this.elapsedMs = 0;
+    this.startedAt = null;
+    this.interval = null;
+  }
+
+  get totalMs() {
+    return this.elapsedMs + (this.startedAt ? Date.now() - this.startedAt : 0);
+  }
+
+  start() {
+    if (this.startedAt) return;
+    this.startedAt = Date.now();
+    this.interval = setInterval(() => this.render(), 500);
+    this.render();
+  }
+
+  pause() {
+    this.set(this.totalMs);
+  }
+
+  set(ms) {
+    clearInterval(this.interval);
+    this.startedAt = null;
+    this.elapsedMs = ms;
+    this.render();
+  }
+
+  render() {
+    const total = Math.floor(this.totalMs / 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    const text = `${hours ? `${hours}:${pad(minutes)}` : minutes}:${pad(total % 60)}`;
+    document.querySelectorAll('[data-timer]').forEach((el) => { el.textContent = text; });
+  }
+}
 
 export class UIManager {
   constructor() {
-    this.fontSizes = [14, 18, 24];
-    this.fontSize = parseInt(localStorage.getItem('soniox_font_size') || '18', 10);
-    this.startTime = null;
-    this.timerInterval = null;
-    this.accumulatedSeconds = 0;
+    this.timer = new SessionTimer();
+    this.fontSize = parseInt(localStorage.getItem(FONT_SIZE_KEY), 10) || DEFAULT_FONT_SIZE;
     this.isRotated = false;
-
-    this.speakerColors = [
-      { bg: 'speaker-badge-green', text: '' },
-      { bg: 'speaker-badge-blue', text: '' },
-      { bg: 'speaker-badge-amber', text: '' },
-      { bg: 'speaker-badge-purple', text: '' },
-    ];
   }
 
   init() {
@@ -26,100 +62,35 @@ export class UIManager {
     this.setupAutoScrollDetection();
   }
 
-  // --- Timer Methods ---
-  startTimer(timerElement) {
-    this.stopTimer();
-    this.startTime = Date.now();
-    this.updateTimerDisplay(timerElement);
-    this.timerInterval = setInterval(() => {
-      this.updateTimerDisplay(timerElement);
-    }, 1000);
-  }
-
-  pauseTimer() {
-    if (this.timerInterval) {
-      clearInterval(this.timerInterval);
-      this.timerInterval = null;
-    }
-    if (this.startTime) {
-      this.accumulatedSeconds += Math.floor((Date.now() - this.startTime) / 1000);
-      this.startTime = null;
-    }
-  }
-
-  stopTimer() {
-    if (this.timerInterval) {
-      clearInterval(this.timerInterval);
-      this.timerInterval = null;
-    }
-  }
-
-  resetTimer(timerElement) {
-    this.stopTimer();
-    this.startTime = null;
-    this.accumulatedSeconds = 0;
-    if (timerElement) {
-      timerElement.textContent = '0:00';
-    }
-  }
-
-  getElapsedSeconds() {
-    let current = this.accumulatedSeconds;
-    if (this.startTime) {
-      current += Math.floor((Date.now() - this.startTime) / 1000);
-    }
-    return current;
-  }
-
-  updateTimerDisplay(timerElement) {
-    if (!timerElement) return;
-    const total = this.getElapsedSeconds();
-    const mins = Math.floor(total / 60);
-    const secs = (total % 60).toString().padStart(2, '0');
-    timerElement.textContent = `${mins}:${secs}`;
-  }
-
   // --- Font Sizing & Rotation ---
   setFontSize(size) {
-    this.fontSize = Math.min(32, Math.max(12, parseInt(size, 10) || 18));
-    localStorage.setItem('soniox_font_size', this.fontSize);
+    this.fontSize = Math.min(40, Math.max(12, parseInt(size, 10) || DEFAULT_FONT_SIZE));
+    localStorage.setItem(FONT_SIZE_KEY, this.fontSize);
     this.applyFontSize();
-    return this.fontSize;
   }
 
   getFontSize() {
     return this.fontSize;
   }
 
-  cycleFontSize() {
-    const idx = this.fontSizes.indexOf(this.fontSize);
-    const nextIdx = (idx + 1) % this.fontSizes.length;
-    return this.setFontSize(this.fontSizes[nextIdx]);
-  }
-
   applyFontSize() {
-    const containers = document.querySelectorAll('.transcript-content');
-    containers.forEach(el => {
+    document.querySelectorAll('.transcript-content').forEach((el) => {
       el.style.fontSize = `${this.fontSize}px`;
-      el.style.lineHeight = '1.65';
     });
   }
 
   toggleRotateTranscription(paneElement) {
-    if (!paneElement) return false;
     this.isRotated = !this.isRotated;
     paneElement.classList.toggle('pane-rotated', this.isRotated);
-    this.showToast(this.isRotated ? 'Text rotated for opposite viewer' : 'Text restored to normal', 'info');
-    return this.isRotated;
+    this.showToast(this.isRotated ? 'Text rotated for the person opposite you' : 'Text back to normal');
   }
 
-  // --- Auto-Scroll Detection ---
+  // --- Auto-Scroll ---
   // Each pane "follows" the live text only while the user is at the bottom.
   // Scrolling up pauses following for that pane; scrolling back to the bottom
   // (or tapping the jump button) resumes it.
   setupAutoScrollDetection() {
-    const containers = document.querySelectorAll('.transcript-scrollable');
-    containers.forEach(container => {
+    document.querySelectorAll('.transcript-scrollable').forEach((container) => {
       container._follow = true;
       container._lastScrollTop = container.scrollTop;
 
@@ -156,21 +127,12 @@ export class UIManager {
   }
 
   updateJumpButton(container) {
-    const btn = container?._jumpBtn;
-    if (!btn) return;
     const overflowing = container.scrollHeight > container.clientHeight + 1;
-    btn.hidden = container._follow !== false || !overflowing;
+    container._jumpBtn.hidden = container._follow || !overflowing;
   }
 
-  resetFollow(container) {
-    if (!container) return;
-    container._follow = true;
-    this.updateJumpButton(container);
-  }
-
-  scrollToBottom(container) {
-    if (!container) return;
-    if (container._follow !== false) {
+  followLatest(container) {
+    if (container._follow) {
       // Instant jump so the smooth-scroll animation doesn't lag behind new text.
       container.scrollTo({ top: container.scrollHeight, behavior: 'instant' });
       container._lastScrollTop = container.scrollTop;
@@ -178,279 +140,155 @@ export class UIManager {
     this.updateJumpButton(container);
   }
 
-  // --- Dual-Pane Translation Rendering ---
-  renderTranslationPanes(origContainer, transContainer, allTokens, options = {}) {
-    // Propagate speaker attribute to translation tokens if needed
-    let activeSpeaker = '1';
-    const processedTokens = allTokens.map(t => {
-      const clone = { ...t };
-      if (clone.speaker != null) {
-        activeSpeaker = clone.speaker;
-      } else if (clone.translation_status === 'translation') {
-        clone.speaker = activeSpeaker;
-      }
-      return clone;
+  // --- Transcript Rendering ---
+  /**
+   * Shows groups from groupTokens(). Only the parts that changed are touched, so
+   * long sessions stay fast and text someone is selecting to copy stays selected.
+   */
+  renderPane(container, groups, placeholder) {
+    if (groups.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state-text';
+      empty.textContent = placeholder;
+      container.replaceChildren(empty);
+      container._follow = true;
+      this.updateJumpButton(container);
+      return;
+    }
+
+    let flow = container.querySelector('.transcript-flow');
+    if (!flow) {
+      flow = document.createElement('div');
+      flow.className = 'transcript-flow';
+      container.replaceChildren(flow);
+    }
+    while (flow.children.length > groups.length) flow.lastChild.remove();
+
+    groups.forEach((group, i) => {
+      const block = flow.children[i] || flow.appendChild(this.createBlock());
+      const { badge, final, interim } = block._parts;
+      const speakerIndex = (parseInt(group.speaker, 10) || 1) - 1;
+      badge.hidden = !group.speaker;
+      badge.className = `badge rounded-pill speaker-badge ${SPEAKER_COLORS[speakerIndex % SPEAKER_COLORS.length]}`;
+      setText(badge, group.speaker ? `Speaker ${group.speaker}` : '');
+      setText(final, group.final);
+      setText(interim, group.interim);
     });
-
-    const transcriptionTokens = processedTokens.filter(t => t.translation_status !== 'translation');
-    const translationTokens = processedTokens.filter(t => t.translation_status === 'translation');
-
-    const hasSpeakers = !!options.enableSpeakerDiarization && (
-      transcriptionTokens.some(t => t.speaker !== undefined && t.speaker !== null) ||
-      translationTokens.some(t => t.speaker !== undefined && t.speaker !== null)
-    );
-
-    const origPlaceholder = 'Transcribed text will appear here...';
-    const transPlaceholder = options.targetLangName
-      ? `Conversation in ${options.targetLangName} will appear here...`
-      : 'Conversation in English will appear here...';
-
-    if (hasSpeakers) {
-      this.renderDiarizedToPane(origContainer, transcriptionTokens, origPlaceholder);
-      this.renderDiarizedToPane(transContainer, translationTokens, transPlaceholder);
-    } else {
-      this.renderPlainToPane(origContainer, transcriptionTokens, origPlaceholder);
-      this.renderPlainToPane(transContainer, translationTokens, transPlaceholder);
-    }
-
-    if (allTokens.length === 0) {
-      // Fresh / cleared session: go back to following live text.
-      this.resetFollow(origContainer);
-      this.resetFollow(transContainer);
-    }
-
-    this.scrollToBottom(origContainer);
-    this.scrollToBottom(transContainer);
+    this.followLatest(container);
   }
 
-  renderPlainToPane(container, tokens, placeholder) {
-    if (!container) return;
+  createBlock() {
+    const block = document.createElement('div');
+    block.className = 'speaker-segment';
+    const badge = document.createElement('span');
+    const speech = document.createElement('div');
+    speech.className = 'speaker-speech';
+    speech.dir = 'auto'; // Arabic, Hebrew, Persian and Urdu read right to left.
+    const final = document.createElement('span');
+    final.className = 'final-words';
+    const interim = document.createElement('span');
+    interim.className = 'interim-words';
+    speech.append(final, interim);
+    block.append(badge, speech);
+    block._parts = { badge, final, interim };
+    return block;
+  }
 
-    if (!tokens || tokens.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state-text">
-          <span>${this.escapeHtml(placeholder)}</span>
-        </div>
-      `;
+  // --- Clipboard & Downloads ---
+  async copyToClipboard(text, message = 'Copied!') {
+    if (!text?.trim()) {
+      this.showToast('Nothing to copy yet', 'warning');
       return;
     }
-
-    const finals = tokens.filter(t => t.is_final).map(t => this.escapeHtml(t.text)).join('');
-    const nonFinals = tokens.filter(t => !t.is_final).map(t => this.escapeHtml(t.text)).join('');
-
-    container.innerHTML = `
-      <div class="pane-text-body">
-        <span class="final-words">${finals}</span>
-        ${nonFinals ? `<span class="interim-words">${nonFinals}</span>` : ''}
-      </div>
-    `;
+    const copied = await writeClipboard(text.trim());
+    if (copied) this.showToast(message, 'success');
+    else this.showToast('Could not copy to the clipboard', 'danger');
   }
 
-  renderDiarizedToPane(container, tokens, placeholder) {
-    if (!container) return;
-
-    if (!tokens || tokens.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state-text">
-          <span>${this.escapeHtml(placeholder)}</span>
-        </div>
-      `;
-      return;
-    }
-
-    // Group consecutive tokens by speaker
-    const groups = [];
-    let currentGroup = null;
-
-    for (const token of tokens) {
-      const speakerId = token.speaker ?? '1';
-      if (!currentGroup || currentGroup.speaker !== speakerId) {
-        currentGroup = {
-          speaker: speakerId,
-          tokens: [token],
-          start_ms: token.start_ms,
-          language: token.language
-        };
-        groups.push(currentGroup);
-      } else {
-        currentGroup.tokens.push(token);
-        if (!currentGroup.language && token.language) {
-          currentGroup.language = token.language;
-        }
-      }
-    }
-
-    let html = '<div class="diarized-flow">';
-    groups.forEach((group) => {
-      const speakerNum = parseInt(group.speaker, 10) || 1;
-      const colorStyle = this.speakerColors[(speakerNum - 1) % this.speakerColors.length];
-
-      const finals = group.tokens.filter(t => t.is_final).map(t => this.escapeHtml(t.text)).join('');
-      const nonFinals = group.tokens.filter(t => !t.is_final).map(t => this.escapeHtml(t.text)).join('');
-
-      html += `
-        <div class="speaker-segment mb-2">
-          <div class="speaker-pill-wrapper mb-1">
-            <span class="badge ${colorStyle.bg} ${colorStyle.text} rounded-pill py-1 px-2 speaker-badge">
-              Speaker ${this.escapeHtml(group.speaker)}
-            </span>
-          </div>
-          <div class="speaker-speech">
-            <span class="final-words">${finals}</span>
-            ${nonFinals ? `<span class="interim-words">${nonFinals}</span>` : ''}
-          </div>
-        </div>
-      `;
-    });
-    html += '</div>';
-
-    container.innerHTML = html;
-  }
-
-  // --- Copy Utilities ---
-  async copyToClipboard(text, customMessage = 'Copied to clipboard!') {
-    if (!text || !text.trim()) {
-      this.showToast('No text to copy', 'warning');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text.trim());
-      this.showToast(customMessage, 'success');
-    } catch (err) {
-      // Fallback
-      const ta = document.createElement('textarea');
-      ta.value = text.trim();
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      try {
-        document.execCommand('copy');
-        this.showToast(customMessage, 'success');
-      } catch (e) {
-        this.showToast('Could not copy to clipboard', 'danger');
-      }
-      document.body.removeChild(ta);
-    }
-  }
-
-  // --- Export Utilities ---
-  exportToTxt(tokens, filename = 'soniox-translation.txt') {
-    let output = '';
-    let currentSpeaker = null;
-
-    for (const t of tokens) {
-      if (t.speaker !== undefined && t.speaker !== currentSpeaker) {
-        currentSpeaker = t.speaker;
-        output += `\n\n[Speaker ${currentSpeaker}]: `;
-      }
-      output += t.text;
-    }
-
-    this._downloadFile(output.trim(), filename, 'text/plain;charset=utf-8');
-  }
-
-  exportToJson(tokens, filename = 'soniox-translation.json') {
-    const data = JSON.stringify({
-      exportedAt: new Date().toISOString(),
-      tokensCount: tokens.length,
-      tokens: tokens
-    }, null, 2);
-    this._downloadFile(data, filename, 'application/json;charset=utf-8');
-  }
-
-  exportToSrt(tokens, filename = 'soniox-translation.srt') {
-    let srt = '';
-    let subtitleIndex = 1;
-    let currentChunk = [];
-    let chunkStart = null;
-    let chunkEnd = null;
-
-    const finalizeChunk = () => {
-      if (currentChunk.length === 0) return;
-      const text = currentChunk.map(t => t.text).join('').trim();
-      if (text && chunkStart != null && chunkEnd != null) {
-        srt += `${subtitleIndex}\n`;
-        srt += `${this.msToSrtTime(chunkStart)} --> ${this.msToSrtTime(chunkEnd)}\n`;
-        srt += `${text}\n\n`;
-        subtitleIndex++;
-      }
-      currentChunk = [];
-      chunkStart = null;
-      chunkEnd = null;
-    };
-
-    for (const token of tokens) {
-      if (token.start_ms != null && chunkStart == null) {
-        chunkStart = token.start_ms;
-      }
-      if (token.end_ms != null) {
-        chunkEnd = token.end_ms;
-      }
-      currentChunk.push(token);
-
-      if (currentChunk.length >= 10 || token.text.endsWith('.') || token.text.endsWith('?') || token.text.endsWith('!')) {
-        finalizeChunk();
-      }
-    }
-    finalizeChunk();
-
-    this._downloadFile(srt, filename, 'text/plain;charset=utf-8');
-  }
-
-  msToSrtTime(ms) {
-    const date = new Date(ms);
-    const hours = Math.floor(ms / 3600000).toString().padStart(2, '0');
-    const minutes = date.getUTCMinutes().toString().padStart(2, '0');
-    const seconds = date.getUTCSeconds().toString().padStart(2, '0');
-    const millis = date.getUTCMilliseconds().toString().padStart(3, '0');
-    return `${hours}:${minutes}:${seconds},${millis}`;
-  }
-
-  _downloadFile(content, filename, type) {
-    const blob = new Blob([content], { type });
-    const url = URL.createObjectURL(blob);
+  downloadFile(content, filename, type) {
+    const url = URL.createObjectURL(new Blob([content], { type: `${type};charset=utf-8` }));
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    this.showToast(`Exported ${filename}`, 'info');
+    a.remove();
+    // Safari cancels the download if the URL goes away immediately.
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    this.showToast(`Exported ${filename}`);
   }
 
-  showToast(message, type = 'info') {
+  // --- Toasts ---
+  /**
+   * Shows a message, optionally with one action button ({ label, onClick }).
+   * Returns a function that dismisses it.
+   */
+  showToast(message, type = 'info', { action, sticky = false } = {}) {
     const container = document.getElementById('toastContainer');
-    if (!container) return;
+    // Repeating a message replaces it instead of piling up.
+    [...container.children].filter((el) => el._message === message).forEach((el) => el.remove());
 
-    const toastEl = document.createElement('div');
-    toastEl.className = `toast align-items-center text-bg-${type} border-0 show mb-2 shadow-sm rounded-pill px-3 py-1`;
-    toastEl.setAttribute('role', 'alert');
-    toastEl.innerHTML = `
+    const toast = document.createElement('div');
+    toast._message = message;
+    toast.className = `toast text-bg-${type} border-0 show mb-2 shadow-sm px-3 py-1`;
+    toast.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+    const darkText = type === 'info' || type === 'warning';
+    toast.innerHTML = `
       <div class="d-flex align-items-center justify-content-between">
-        <div class="toast-body py-1 px-0 small fw-medium">
-          ${this.escapeHtml(message)}
-        </div>
-        <button type="button" class="btn-close btn-close-white btn-sm ms-2" data-bs-dismiss="toast" aria-label="Close"></button>
+        <div class="toast-body py-1 px-0 small fw-medium"></div>
+        <button type="button" class="btn btn-sm btn-light ms-2 toast-action" hidden></button>
+        <button type="button" class="btn-close ${darkText ? '' : 'btn-close-white'} btn-sm ms-2" aria-label="Close"></button>
       </div>
     `;
-    container.appendChild(toastEl);
+    toast.querySelector('.toast-body').textContent = message;
 
-    setTimeout(() => {
-      toastEl.classList.remove('show');
-      setTimeout(() => toastEl.remove(), 300);
-    }, 2800);
+    const dismiss = () => toast.remove();
+    toast.querySelector('.btn-close').addEventListener('click', dismiss);
+    if (action) {
+      const button = toast.querySelector('.toast-action');
+      button.textContent = action.label;
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        dismiss();
+        action.onClick();
+      });
+    }
+    container.appendChild(toast);
+    if (!sticky) setTimeout(dismiss, Math.max(action ? ACTION_TOAST_MS : 0, TOAST_MS[type] || DEFAULT_TOAST_MS));
+    return dismiss;
   }
 
   escapeHtml(text) {
-    if (!text) return '';
-    return String(text)
+    return String(text ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
+  }
+}
+
+/** Updates an element's text, appending in place when it only grew. */
+function setText(el, text) {
+  const current = el.textContent;
+  if (current === text) return;
+  if (current && text.startsWith(current)) el.firstChild.appendData(text.slice(current.length));
+  else el.textContent = text;
+}
+
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (err) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    return copied;
   }
 }

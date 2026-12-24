@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#1b4332">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -42,6 +42,11 @@
     <!-- Serene Calming Green Landscape Backdrop -->
     <div class="landscape-backdrop" aria-hidden="true"></div>
 
+    <!-- Shown while the device has no connection -->
+    <div id="offlineBanner" class="offline-banner d-none" role="status">
+      <i class="bi bi-wifi-off"></i> You are offline. Saved conversations are still available.
+    </div>
+
     <!-- Main Liquid Glass Translation Sheet -->
     <main id="translatorView" class="translation-sheet liquid-glass translator-only">
       
@@ -72,15 +77,19 @@
                 <i class="bi bi-type gem-menu-icon"></i>
                 <span>Text size</span>
               </button>
+              <button id="menuExportBtn" class="options-menu-item" type="button">
+                <i class="bi bi-box-arrow-up gem-menu-icon"></i>
+                <span>Export</span>
+              </button>
+              <button id="menuSettingsBtn" class="options-menu-item" type="button">
+                <i class="bi bi-gear gem-menu-icon"></i>
+                <span>Settings</span>
+              </button>
             </div>
           </div>
         </div>
 
-        <div id="origTranslateContainer" class="pane-content transcript-scrollable transcript-content">
-          <div class="empty-state-text">
-            <span>Transcribed text will appear here...</span>
-          </div>
-        </div>
+        <div id="origTranslateContainer" class="pane-content transcript-scrollable transcript-content"></div>
       </section>
 
       <!-- Middle Divider Line (Liquid Light) -->
@@ -91,11 +100,7 @@
         <div class="pane-header">
           <span id="transPaneTitle" class="pane-title">ENGLISH TRANSLATION</span>
         </div>
-        <div id="targetTranslateContainer" class="pane-content transcript-scrollable transcript-content">
-          <div class="empty-state-text">
-            <span id="transPlaceholderText">Conversation in English will appear here...</span>
-          </div>
-        </div>
+        <div id="targetTranslateContainer" class="pane-content transcript-scrollable transcript-content"></div>
       </section>
 
     </main>
@@ -141,26 +146,29 @@
           </button>
 
           <!-- Center: Main Start Listening Emerald Gem Rectangle -->
-          <button id="btnStartListening" class="gem-btn-wide gem-btn-emerald" type="button" aria-label="Start listening">
+          <button id="btnStartListening" class="gem-btn-wide gem-btn-emerald" type="button">
             <i class="bi bi-mic-fill gem-icon"></i>
             <span class="action-pill-label">Start</span>
-            <span id="timerIdle" class="action-pill-timer">0:00</span>
+            <span data-timer class="action-pill-timer">0:00</span>
           </button>
 
-          <!-- Right: Save to History Emerald Gem Square -->
-          <button id="btnSaveToHistory" class="gem-btn-square gem-btn-emerald-square" type="button" title="Save to History" aria-label="Save to History">
-            <i class="bi bi-floppy-fill"></i>
+          <!-- Right: Export Emerald Gem Square -->
+          <button id="btnExport" class="gem-btn-square gem-btn-emerald-square" type="button" title="Export" aria-label="Export">
+            <i class="bi bi-box-arrow-up"></i>
           </button>
         </div>
 
         <!-- STATE 2: RECORDING CONTROLS (Faceted Ruby Gemstone) -->
         <div id="controlsRecording" class="controls-row-recording d-none">
-          <button id="btnPauseRecording" class="gem-btn-wide gem-btn-ruby" type="button" aria-label="Pause recording">
+          <button id="btnPauseRecording" class="gem-btn-wide gem-btn-ruby" type="button">
             <span class="gem-ruby-facet">
               <i class="bi bi-pause-fill"></i>
             </span>
-            <span class="pause-pill-label text-white">Pause</span>
-            <span id="timerRunning" class="pause-pill-timer font-monospace text-white-50">0:00</span>
+            <span id="pauseLabel" class="pause-pill-label text-white" role="status">Pause</span>
+            <span data-timer class="pause-pill-timer font-monospace text-white-50">0:00</span>
+          </button>
+          <button id="btnFinishRecording" class="gem-btn-square gem-btn-emerald-square" type="button" title="Finish and save" aria-label="Finish and save">
+            <i class="bi bi-check-lg"></i>
           </button>
         </div>
 
@@ -172,14 +180,14 @@
           </button>
 
           <!-- Center: Resume Emerald Gem Rectangle -->
-          <button id="btnResumeRecording" class="gem-btn-wide gem-btn-emerald" type="button" aria-label="Resume recording">
+          <button id="btnResumeRecording" class="gem-btn-wide gem-btn-emerald" type="button">
             <i class="bi bi-play-fill gem-icon"></i>
-            <span class="action-pill-label">Resume</span>
-            <span id="timerPaused" class="action-pill-timer font-monospace">0:00</span>
+            <span id="resumeLabel" class="action-pill-label">Resume</span>
+            <span data-timer class="action-pill-timer font-monospace">0:00</span>
           </button>
 
           <!-- Right: Finalize / Done Emerald Gem Square -->
-          <button id="btnDoneRecording" class="gem-btn-square gem-btn-emerald-square" type="button" title="Done" aria-label="Done">
+          <button id="btnDoneRecording" class="gem-btn-square gem-btn-emerald-square" type="button" title="Finish and save" aria-label="Finish and save">
             <i class="bi bi-check-lg"></i>
           </button>
         </div>
@@ -188,15 +196,15 @@
 
       <!-- App Bottom Tab Bar (Liquid Glass Nav) -->
       <nav id="bottomTabBar" class="bottom-tab-bar liquid-glass-nav">
-        <button id="tabHistory" class="tab-item-btn" type="button" aria-controls="historyView" aria-selected="false">
+        <button id="tabHistory" class="tab-item-btn" type="button" aria-controls="historyView">
           <i class="bi bi-clock-history tab-icon"></i>
           <span class="tab-label">History</span>
         </button>
-        <button id="tabTranscribe" class="tab-item-btn" type="button" aria-controls="translatorView" aria-selected="false">
+        <button id="tabTranscribe" class="tab-item-btn" type="button" aria-controls="translatorView">
           <i class="bi bi-card-text tab-icon"></i>
           <span class="tab-label">Transcribe</span>
         </button>
-        <button id="tabTranslator" class="tab-item-btn active" type="button" aria-controls="translatorView" aria-selected="true">
+        <button id="tabTranslator" class="tab-item-btn active" type="button" aria-controls="translatorView">
           <i class="bi bi-translate tab-icon"></i>
           <span class="tab-label">Translator</span>
         </button>
@@ -217,7 +225,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body p-4">
-          <form id="settingsForm" onsubmit="return false;">
+          <form id="settingsForm">
             
             <!-- Soniox API Key -->
             <div class="mb-3">
@@ -226,7 +234,7 @@
               </label>
               <div class="input-group">
                 <input type="password" class="form-control rounded-start-3" id="apiKeyInput" placeholder="Enter your Soniox API key..." autocomplete="off">
-                <button class="btn btn-outline-secondary rounded-end-3" type="button" id="toggleApiKeyVisibility" title="Show/Hide Key">
+                <button class="btn btn-outline-secondary rounded-end-3" type="button" id="toggleApiKeyVisibility" title="Show or hide key" aria-label="Show or hide key">
                   <i class="bi bi-eye"></i>
                 </button>
               </div>
@@ -253,9 +261,8 @@
             <div class="mb-3">
               <label for="modelSelect" class="form-label fw-semibold">Model</label>
               <select class="form-select rounded-3" id="modelSelect">
-                <option value="stt-rt-v6" selected>stt-rt-v6 (Standard Production / Recommended)</option>
-                <option value="stt-rt-preview">stt-rt-preview (Ultra-low latency)</option>
-                <option value="stt-rt-v5">stt-rt-v5 (Standard Production)</option>
+                <option value="stt-rt-v6" selected>stt-rt-v6 (Recommended)</option>
+                <option value="stt-rt-v5">stt-rt-v5 (Previous version)</option>
               </select>
             </div>
 
@@ -333,20 +340,28 @@
             <h6 class="fw-bold mt-4 mb-2 text-primary"><i class="bi bi-card-checklist me-1"></i> Hints & Vocabulary</h6>
 
             <div class="mb-3">
-              <label for="settingLangHints" class="form-label small fw-semibold">Language Hints (comma-separated):</label>
-              <input type="text" class="form-control form-control-sm rounded-3" id="settingLangHints" placeholder="e.g. en, es, fr">
+              <label for="settingLangHints" class="form-label small fw-semibold">Languages you expect to hear (comma-separated):</label>
+              <input type="text" class="form-control form-control-sm rounded-3" id="settingLangHints" placeholder="e.g. English, Spanish, fr">
             </div>
 
             <div class="mb-3">
-              <label for="settingCustomTerms" class="form-label small fw-semibold">Custom Terms / Vocabulary:</label>
+              <label for="settingCustomTerms" class="form-label small fw-semibold">Names and special terms (comma-separated):</label>
               <textarea class="form-control form-control-sm rounded-3" id="settingCustomTerms" rows="2" placeholder="e.g. Soniox, Kubernetes, PostgreSQL"></textarea>
+            </div>
+
+            <!-- Install (shown only when the browser can install the app) -->
+            <button type="button" class="btn btn-outline-secondary rounded-3 w-100 btn-install-pwa d-none">
+              <i class="bi bi-download me-1"></i> Install this app
+            </button>
+            <div id="iosInstallHelp" class="form-text d-none">
+              In Safari, tap <i class="bi bi-box-arrow-up"></i> <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
             </div>
 
           </form>
         </div>
         <div class="modal-footer border-top p-3">
           <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
-          <button type="button" id="saveApiKeyBtn" class="btn btn-primary rounded-pill px-4">Save Settings</button>
+          <button type="submit" form="settingsForm" id="saveSettingsBtn" class="btn btn-primary rounded-pill px-4">Save Settings</button>
         </div>
       </div>
     </div>
@@ -367,21 +382,21 @@
             <i class="bi bi-file-text fs-4 text-primary"></i>
             <div>
               <div class="fw-semibold">Plain Text (.txt)</div>
-              <small class="text-muted">Export original and translated conversation</small>
+              <small class="text-muted">The original and the translation, in separate sections</small>
             </div>
           </button>
           <button id="exportSrtBtn" type="button" class="btn btn-outline-secondary text-start p-3 rounded-3 d-flex align-items-center gap-3">
             <i class="bi bi-badge-cc fs-4 text-primary"></i>
             <div>
               <div class="fw-semibold">Subtitles (.srt)</div>
-              <small class="text-muted">Timed subtitles with millisecond timestamps</small>
+              <small class="text-muted">Timed subtitles of the original speech</small>
             </div>
           </button>
           <button id="exportJsonBtn" type="button" class="btn btn-outline-secondary text-start p-3 rounded-3 d-flex align-items-center gap-3">
             <i class="bi bi-braces fs-4 text-primary"></i>
             <div>
               <div class="fw-semibold">JSON (.json)</div>
-              <small class="text-muted">Full raw token data and speaker timecodes</small>
+              <small class="text-muted">Every word with its timing, for other software</small>
             </div>
           </button>
         </div>
@@ -411,15 +426,15 @@
           <!-- Slider row -->
           <div class="text-size-slider-row d-flex align-items-center gap-3 mb-4">
             <span class="text-size-a-small">A</span>
-            <input type="range" class="form-range text-size-range" id="textSizeSlider" min="13" max="28" step="1" value="18">
+            <input type="range" class="form-range text-size-range" id="textSizeSlider" min="12" max="40" step="1" value="18">
             <span class="text-size-a-large">A</span>
           </div>
 
           <!-- Preset buttons row -->
           <div class="text-size-presets d-flex gap-3">
-            <button type="button" class="btn text-size-preset-btn" id="btnPresetSmall" data-size="14">Small</button>
-            <button type="button" class="btn text-size-preset-btn active" id="btnPresetDefault" data-size="18">Default</button>
-            <button type="button" class="btn text-size-preset-btn" id="btnPresetLarge" data-size="24">Large</button>
+            <button type="button" class="btn text-size-preset-btn" data-size="14">Small</button>
+            <button type="button" class="btn text-size-preset-btn active" data-size="18">Default</button>
+            <button type="button" class="btn text-size-preset-btn" data-size="24">Large</button>
           </div>
         </div>
 

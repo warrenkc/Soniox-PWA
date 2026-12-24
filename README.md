@@ -12,34 +12,33 @@ Optimized to look and perform across **cell phones (iOS & Android)**, **iPads / 
 
 ### 🎙️ 1. Real-Time Transcription
 - **Instant streaming transcription** with provisional word preview (interim tokens) and final text stabilization.
-- **Speaker Diarization**: Identifies and organizes dialogue by speaker (`Speaker 1`, `Speaker 2`, etc.) with distinct avatars and color badges.
-- **Dynamic Language Identification**: Detects the language spoken in real-time.
-- **Automatic Endpoint Detection**: Automatically finalizes words and punctuation when the speaker pauses.
-- **Live Metrics**: Displays elapsed time, total words, and character counts.
+- **Speaker Diarization**: Organizes dialogue by speaker (`Speaker 1`, `Speaker 2`, etc.) with color badges.
+- **Dynamic Language Identification** and **Automatic Endpoint Detection**.
+- **Microphone, system audio, or both** (system audio needs desktop Chrome or Edge).
 
 ### 🌐 2. Live Translation (One-Way)
-- Real-time spoken language transcription alongside concurrent live translation into target languages (Spanish, French, German, Italian, Portuguese, Mandarin, Japanese, Korean, Russian, Arabic, Hindi, English).
+- Live translation into any supported language, next to the original speech. Speech already in the target language is shown in both panes.
 - Side-by-side view on desktop/iPad and stacked layout on phones.
+- **Rotate text** turns the original pane around for someone sitting opposite you.
 
-### 💬 3. Bilingual Two-Way Conversation
-- Designed for two people speaking different languages into a phone or tablet.
-- Chat-bubble interface that automatically routes speech to each participant's side.
+### 🛟 3. Your Words Are Kept
+- Finishing a conversation saves it to **History** on this device (the latest 50).
+- A conversation in progress is saved every few seconds and recovered into History if the tab closes or crashes.
+- Short connection drops reconnect automatically; other errors pause the session and keep the text.
+- Discarding or deleting a conversation can be undone for a few seconds.
 
 ### 📱 4. Cross-Platform PWA & Mobile Polish
-- **Installable**: Full PWA support with `manifest.webmanifest` and Service Worker (`sw.js`) for standalone display on Android, Chrome, Edge, and iOS.
-- **iOS Safari Support**: Dedicated iOS "Add to Home Screen" visual instructions modal.
-- **Screen Wake Lock**: Uses the Screen Wake Lock API to prevent phone/tablet screens from turning off during long speeches or meetings.
-- **Live Audio Visualizer**: HTML5 Canvas waveform driven by the Web Audio API `AnalyserNode`.
-- **Safe Area Insets**: Native spacing for iPhone notch and home indicator bars (`env(safe-area-inset-bottom)`).
-- **Responsive Controls**: Big thumb-accessible recording button on mobile; keyboard shortcuts on desktop (<kbd>Space</kbd> to toggle, <kbd>Esc</kbd> to cancel).
-- **Theme Support**: Seamless toggle between Dark Mode and Light Mode with system preference detection.
+- **Installable** from Settings on Android, Chrome and Edge, with "Add to Home Screen" instructions on iOS.
+- **Screen Wake Lock** keeps the screen on while listening.
+- **Safe Area Insets** for the iPhone notch and home indicator.
+- **Keyboard shortcuts**: <kbd>Space</kbd> starts, pauses and resumes; <kbd>Esc</kbd> pauses.
+- **Adjustable text size**.
 
-### 📤 5. Export & Utilities
-- **One-Click Copy**: Copy transcripts to clipboard with instant toast confirmation.
-- **Export to Text (`.txt`)**: Clean text document with speaker labels.
-- **Export to Subtitles (`.srt`)**: Standard SubRip subtitle format using token timecodes (`start_ms` and `end_ms`).
-- **Export to JSON (`.json`)**: Full structured token data with confidence scores and timestamps.
-- **Adjustable Font Sizing**: Increase or decrease reading font size on phones and tablets.
+### 📤 5. Copy & Export
+- **Copy** the original or the translation.
+- **Text (`.txt`)**: Original and translation in separate sections, with speaker labels.
+- **Subtitles (`.srt`)**: Timed subtitles of the original speech (Soniox gives no timing for translations).
+- **JSON (`.json`)**: Full token data with confidence scores and timestamps.
 
 ---
 
@@ -80,12 +79,17 @@ http://localhost:3000
 Soniox-PWA/
 ├── index.html            # Main PWA application markup with Bootstrap 5
 ├── css/
-│   └── styles.css        # Responsive layouts, dark/light theme, audio visualizer styling
+│   └── styles.css        # Responsive layouts and glass/gem styling
 ├── js/
-│   ├── app.js            # Main coordinator, events, device selector, settings
-│   ├── soniox-service.js # SonioxClient wrapper loading ESM CDN module
-│   ├── ui-manager.js     # Token rendering, diarization cards, exports, visualizer
-│   └── pwa-install.js    # Service worker registration & iOS/Android install prompts
+│   ├── app.js            # Session states, settings, history, exports, events
+│   ├── soniox-service.js # Runs a transcription through the Soniox SDK
+│   ├── audio-capture.js  # Microphone / system audio capture and its error messages
+│   ├── transcript.js     # Tokens to text, display blocks and export files (no DOM)
+│   ├── languages.js      # Supported languages and language hint parsing
+│   ├── storage.js        # Settings, history and draft in localStorage
+│   ├── ui-manager.js     # Transcript panes, timer, toasts, text size, clipboard
+│   └── pwa-install.js    # Service worker, install button, offline notice
+├── test/                 # Unit tests (npm test, Node 22.7+)
 ├── sw.js                 # Service worker for offline app shell caching
 ├── manifest.webmanifest  # PWA manifest for installability
 ├── icons/                # App icons (SVG vector & PNG: 512x512, 192x192, 180x180, 32x32)
@@ -98,13 +102,13 @@ Soniox-PWA/
 
 ## 🛠️ Technology Stack & CDN Usage
 
-- **Soniox Web SDK (`@soniox/client`)**, pinned to an exact version and imported in `js/soniox-service.js`. It sends the API key in the WebSocket handshake (`soniox-api-key` subprotocol), as Soniox requires from January 15, 2027:
+- **Soniox Web SDK (`@soniox/client`)**, pinned to an exact version and loaded in `js/soniox-service.js`. It sends the API key in the WebSocket handshake (`soniox-api-key` subprotocol), as Soniox requires from January 15, 2027:
   ```js
-  import { SonioxClient } from 'https://unpkg.com/@soniox/client@2.6.0/dist/index.mjs';
+  const { SonioxClient } = await import('https://unpkg.com/@soniox/client@2.6.0/dist/index.mjs');
   ```
 - **Bootstrap 5.3.3**:
   `https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css`
   `https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js`
 - **Bootstrap Icons 1.11.3**:
   `https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css`
-- **Web APIs**: Web Audio API (`AnalyserNode`), Screen Wake Lock API, MediaStream API (`getUserMedia`), Service Worker API, Web App Manifest.
+- **Web APIs**: Web Audio API (mixing microphone and system audio), Screen Wake Lock API, MediaStream API (`getUserMedia`), Service Worker API, Web App Manifest.
