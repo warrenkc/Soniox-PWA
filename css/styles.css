@@ -76,7 +76,7 @@ html, body {
   width: 100%;
   height: 100%;
   /* background-image: url('../images/calming-green-landscape.jpg');
-  background-size: 100%; */
+  background-size: 100%; (if re-enabled, add the image to PRECACHE_ASSETS in sw.js) */
   background-position: center 30%;
   background-repeat: no-repeat;
   z-index: 0;
@@ -93,6 +93,19 @@ html, body {
     rgba(12, 32, 22, 0.12) 40%, 
     rgba(10, 28, 18, 0.45) 100%
   );
+}
+
+/* Offline notice */
+.offline-banner {
+  position: relative;
+  z-index: 11;
+  flex-shrink: 0;
+  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
 }
 
 /* Translation Sheet Card (Liquid Glass - 100% Edge-to-Edge on Mobile) */
@@ -279,11 +292,18 @@ html, body {
   opacity: 0.9;
 }
 
-.pane-text-body {
-  font-size: 18px;
-  line-height: 1.6;
+/* Font size is set on .transcript-content by the Text Size sheet; don't override it here */
+.transcript-content {
+  line-height: 1.65;
+}
+
+.speaker-segment {
+  margin-bottom: 0.5rem;
+}
+
+.speaker-speech {
   color: var(--text-dark);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .final-words {
@@ -294,7 +314,6 @@ html, body {
   color: var(--gem-emerald-3);
   opacity: 0.9;
   font-style: italic;
-  margin-left: 2px;
 }
 
 /* Rotate Text Transformation for Upper Pane */
@@ -304,7 +323,12 @@ html, body {
 }
 
 /* Speaker Diarization Badges (Subtle pill styling) */
+.speaker-badge[hidden] {
+  display: none;
+}
+
 .speaker-badge {
+  margin-bottom: 4px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -411,10 +435,22 @@ html, body {
   justify-content: center;
 }
 
+/* The tab bar normally clears the home indicator, but it is hidden while recording */
+body.is-recording .action-controls-container {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+.gem-btn-square:disabled,
+.gem-btn-wide:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* --- GEMSTONE SQUARE BUTTONS --- */
 
 /* Base Square Gem Button */
 .gem-btn-square {
+  flex-shrink: 0;
   width: 52px;
   height: 52px;
   border-radius: 14px; /* Square gem cut */
@@ -669,6 +705,19 @@ html, body {
   border-radius: 12px !important;
 }
 
+.toast-action {
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+/* iOS zooms the page when a field with text under 16px is focused */
+@media (pointer: coarse) {
+  .modal .form-control,
+  .modal .form-select {
+    font-size: 16px;
+  }
+}
+
 /* Modal Liquid Glass Updates */
 .modal-content {
   background: rgba(255, 255, 255, 0.92) !important;
@@ -891,11 +940,6 @@ html, body {
     letter-spacing: 1px;
   }
 
-  .pane-text-body {
-    font-size: 21px;
-    line-height: 1.7;
-  }
-
   .empty-state-text {
     font-size: 19px;
   }
@@ -1071,7 +1115,8 @@ body.mode-transcribe .translate-mode-only {
   font-size: 15px;
   line-height: 1.5;
   color: var(--text-dark);
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   user-select: text;
 }
 

@@ -1,476 +1,287 @@
 /**
  * SonioxService
- * Wraps the @soniox/client Web SDK loaded via CDN.
- * The SDK sends the API key in the WebSocket handshake (soniox-api-key subprotocol).
- * Optimized for mobile speech-to-text and live translation.
+ * Runs one transcription at a time through the @soniox/client Web SDK and
+ * collects its tokens. The SDK sends the API key in the WebSocket handshake
+ * (soniox-api-key subprotocol).
+ *
+ * Events: 'update' (tokens changed), 'connected', 'reconnecting', 'muted',
+ * 'unmuted', 'sourceEnded', 'micFallback', 'finished', 'error' ({ status, message }).
  */
-import { SonioxClient } from 'https://unpkg.com/@soniox/client@2.6.0/dist/index.mjs';
+import { MediaStreamAudioSource, appError, openAudio } from './audio-capture.js';
 
-// Recording states in which a session is in progress.
-const ACTIVE_STATES = new Set(['starting', 'connecting', 'recording', 'paused', 'reconnecting', 'stopping']);
+const SDK_URL = 'https://unpkg.com/@soniox/client@2.6.0/dist/index.mjs';
+const API_KEY_STORAGE = 'soniox_api_key';
 
-const MEDIA_RECORDER_TIMESLICE_MS = 60;
-
-/**
- * AudioSource for @soniox/client that records an existing MediaStream
- * (microphone, system audio, or a mix of both). The stream itself is owned
- * and released by SonioxService.
- */
-class MediaStreamAudioSource {
-  constructor(stream) {
-    this.stream = stream;
-    this.recorder = null;
-    this.handlers = null;
-  }
-
-  async start(handlers) {
-    if (typeof MediaRecorder === 'undefined') {
-      throw new Error('MediaRecorder is not supported in this browser.');
-    }
-    this.handlers = handlers;
-    this._onMute = () => handlers.onMuted?.();
-    this._onUnmute = () => handlers.onUnmuted?.();
-    const track = this.stream.getAudioTracks()[0];
-    track?.addEventListener('mute', this._onMute);
-    track?.addEventListener('unmute', this._onUnmute);
-    this._startRecorder();
-  }
-
-  _startRecorder() {
-    const { onData, onError } = this.handlers;
-    const recorder = new MediaRecorder(this.stream);
-    recorder.addEventListener('dataavailable', (event) => {
-      if (event.data.size > 0) {
-        event.data.arrayBuffer().then(onData, (err) => onError(err instanceof Error ? err : new Error(String(err))));
-      }
-    });
-    recorder.addEventListener('error', (event) => {
-      onError(new Error(event.error?.message || 'MediaRecorder error'));
-    });
-    recorder.start(MEDIA_RECORDER_TIMESLICE_MS);
-    this.recorder = recorder;
-  }
-
-  stop() {
-    if (this.recorder && this.recorder.state !== 'inactive') {
-      try { this.recorder.stop(); } catch (e) {}
-    }
-    this.recorder = null;
-    const track = this.stream.getAudioTracks()[0];
-    track?.removeEventListener('mute', this._onMute);
-    track?.removeEventListener('unmute', this._onUnmute);
-  }
-
-  pause() {
-    if (this.recorder?.state === 'recording') this.recorder.pause();
-  }
-
-  resume() {
-    if (this.recorder?.state === 'paused') this.recorder.resume();
-  }
-
-  // Called by the SDK when it reconnects: a fresh recorder gives the new
-  // server session a stream with proper container headers.
-  restart() {
-    if (!this.recorder) return;
-    const old = this.recorder;
-    if (old.state !== 'inactive') {
-      try { old.stop(); } catch (e) {}
-    }
-    this._startRecorder();
-  }
-}
+// How long to wait for the last words after stopping before giving up.
+const STOP_TIMEOUT_MS = 4000;
 
 export class SonioxService {
   constructor() {
-    this.client = null;
-    this.recording = null;
-    this.apiKey = localStorage.getItem('soniox_api_key') || '';
-    this.state = 'idle';
+    this.apiKey = localStorage.getItem(API_KEY_STORAGE) || '';
     this.finalTokens = [];
     this.nonFinalTokens = [];
-    this.activeStream = null;
-    this.wakeLock = null;
+    this.listeners = {};
 
-    // Listeners map
-    this.listeners = {
-      stateChange: [],
-      partialResult: [],
-      started: [],
-      finished: [],
-      error: []
-    };
+    this.recording = null;
+    this.audio = null;
+    this.stopping = null;
+    this.attempt = 0; // Bumped to abandon a start that is still in progress.
+    this.segment = 0;
+    this.timeOffset = 0;
+
+    this.wantsWakeLock = false;
+    this.wakeLock = null;
+    // The browser drops the wake lock whenever the page is hidden.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.updateWakeLock();
+    });
   }
 
+  // --- API key ---
   setApiKey(key) {
     this.apiKey = (key || '').trim();
-    if (this.apiKey) {
-      localStorage.setItem('soniox_api_key', this.apiKey);
-    } else {
-      localStorage.removeItem('soniox_api_key');
-    }
+    if (this.apiKey) localStorage.setItem(API_KEY_STORAGE, this.apiKey);
+    else localStorage.removeItem(API_KEY_STORAGE);
   }
 
   getApiKey() {
     return this.apiKey;
   }
 
+  // --- Events ---
   on(event, callback) {
-    if (this.listeners[event]) {
-      this.listeners[event].push(callback);
-    }
-    return () => this.off(event, callback);
-  }
-
-  off(event, callback) {
-    if (this.listeners[event]) {
-      this.listeners[event] = this.listeners[event].filter(cb => cb !== callback);
-    }
+    (this.listeners[event] ||= []).push(callback);
   }
 
   emit(event, data) {
-    if (this.listeners[event]) {
-      for (const cb of this.listeners[event]) {
-        try {
-          cb(data);
-        } catch (err) {
-          console.error(`[SonioxService] Listener error on ${event}:`, err);
-        }
+    for (const callback of this.listeners[event] || []) {
+      try {
+        callback(data);
+      } catch (err) {
+        console.error(`[SonioxService] Listener error on ${event}:`, err);
       }
     }
   }
 
-  getState() {
-    return this.state;
+  // --- Tokens ---
+  getTokens() {
+    return [...this.finalTokens, ...this.nonFinalTokens];
   }
 
-  isActive() {
-    return ACTIVE_STATES.has(this.state);
+  setTokens(tokens) {
+    this.finalTokens = tokens;
+    this.nonFinalTokens = [];
+    this.segment = tokens.at(-1)?.segment ?? 0;
   }
 
   clearTokens() {
-    this.finalTokens = [];
+    this.setTokens([]);
+  }
+
+  /** Later tokens continue on a new line, timed after everything so far. */
+  beginSegment() {
+    this.keepPendingWords();
+    this.segment += 1;
+    this.timeOffset = this.finalTokens.reduce((end, t) => Math.max(end, t.end_ms ?? 0), 0);
+  }
+
+  /** Words the server never confirmed are still worth keeping. */
+  keepPendingWords() {
+    if (this.nonFinalTokens.length === 0) return;
+    this.finalTokens.push(...this.nonFinalTokens.map((t) => ({ ...t, is_final: true })));
     this.nonFinalTokens = [];
   }
 
-  async startTranscription(config = {}) {
-    if (!this.apiKey) {
-      const err = new Error('Please enter your Soniox API Key in Settings to start transcription.');
-      this.emit('error', { status: 'api_key_missing', message: err.message });
-      throw err;
+  addResult(result) {
+    const pending = [];
+    for (const raw of result.tokens || []) {
+      const token = { ...raw, segment: this.segment };
+      if (token.start_ms != null) token.start_ms += this.timeOffset;
+      if (token.end_ms != null) token.end_ms += this.timeOffset;
+      (token.is_final ? this.finalTokens : pending).push(token);
     }
+    this.nonFinalTokens = pending;
+    this.emit('update');
+  }
 
-    if (this.isActive()) {
-      this.cancel();
-    }
-
-    // Only clear previous tokens if not explicitly resuming/appending
-    if (!config.append) {
-      this.clearTokens();
-    } else {
-      this.nonFinalTokens = [];
-    }
-
-    // Create client instance with API key and data-residency region
-    // ('us' is the default region). https://docs.soniox.com/stt/data-residency
-    this.client = new SonioxClient({
-      config: {
-        api_key: this.apiKey,
-        region: config.region && config.region !== 'us' ? config.region : undefined,
-      },
-    });
-
-    // Acquire wake lock to keep screen on while recording
-    this._requestWakeLock();
-
-    // Set up audio stream (microphone, system audio, or both mixed)
+  // --- Session lifecycle ---
+  /** Fetches the SDK. Called ahead of time so Start is quick. */
+  async loadSdk() {
     try {
-      this.activeStream = await this._acquireAudioStream(config);
+      return await import(SDK_URL);
     } catch (err) {
-      this._cleanupMedia();
-      this._releaseWakeLock();
-      const errorObj = err.status
-        ? { status: err.status, message: err.message }
-        : {
-            status: 'microphone_access_denied',
-            message: `Microphone error: ${err.name} - ${err.message}. Please allow microphone access in browser settings.`
-          };
-      this.emit('error', errorObj);
-      throw err;
+      throw appError('sdk_unavailable', 'Could not load the speech service. Check your connection and reload the page.');
     }
-
-    const recordOptions = {
-      model: config.model || 'stt-rt-v6',
-      enable_speaker_diarization: config.enableSpeakerDiarization ?? true,
-      enable_language_identification: config.enableLanguageIdentification ?? true,
-      enable_endpoint_detection: config.enableEndpointDetection ?? true,
-      source: new MediaStreamAudioSource(this.activeStream),
-    };
-
-    if (config.languageHints && Array.isArray(config.languageHints) && config.languageHints.length > 0) {
-      recordOptions.language_hints = config.languageHints;
-    }
-
-    if (config.context && (config.context.terms?.length || config.context.general?.length)) {
-      recordOptions.context = config.context;
-    }
-
-    if (config.translation) {
-      recordOptions.translation = config.translation;
-    }
-
-    let recording;
-    try {
-      recording = this.client.realtime.record(recordOptions);
-    } catch (err) {
-      this._cleanupMedia();
-      this._releaseWakeLock();
-      this.emit('error', { status: 'client_start_failed', message: err.message });
-      throw err;
-    }
-    this.recording = recording;
-
-    // Ignore events from a recording that has since been replaced.
-    const isCurrent = () => this.recording === recording;
-
-    recording.on('state_change', ({ old_state, new_state }) => {
-      if (!isCurrent()) return;
-      this.state = new_state;
-      this.emit('stateChange', { newState: new_state, oldState: old_state });
-    });
-
-    recording.on('connected', () => {
-      if (isCurrent()) this.emit('started');
-    });
-
-    // The SDK already strips the <end>/<fin> marker tokens from results.
-    recording.on('result', (result) => {
-      if (!isCurrent()) return;
-      const newFinals = [];
-      const newNonFinals = [];
-
-      for (const token of result.tokens || []) {
-        if (token.is_final) {
-          newFinals.push(token);
-        } else {
-          newNonFinals.push(token);
-        }
-      }
-
-      if (newFinals.length > 0) {
-        this.finalTokens.push(...newFinals);
-      }
-      this.nonFinalTokens = newNonFinals;
-
-      this.emit('partialResult', {
-        result,
-        newFinals,
-        newNonFinals,
-        finalTokens: this.finalTokens,
-        nonFinalTokens: this.nonFinalTokens
-      });
-    });
-
-    recording.on('finished', () => {
-      if (!isCurrent()) return;
-      this._cleanupMedia();
-      this._releaseWakeLock();
-      this.emit('finished');
-    });
-
-    recording.on('error', (err) => {
-      if (!isCurrent()) return;
-      this._cleanupMedia();
-      this._releaseWakeLock();
-      this.emit('error', SonioxService._describeError(err));
-    });
-  }
-
-  /** Maps an SDK error to the { status, message } shape the app displays. */
-  static _describeError(err) {
-    const code = err?.code;
-    if (code === 'auth_error') {
-      return {
-        status: 'api_key_invalid',
-        message: 'Your Soniox API key was rejected. Check it, and that it belongs to the selected region, in Settings.',
-        errorCode: err.statusCode
-      };
-    }
-    return {
-      status: code || 'error',
-      message: err?.message || String(err),
-      errorCode: err?.statusCode
-    };
-  }
-
-  stop() {
-    if (this.recording && this.isActive()) {
-      // Graceful: the SDK sends the remaining audio and waits for final results.
-      this.recording.stop().catch((err) => {
-        console.warn('[SonioxService] Stop error:', err);
-      });
-    }
-    this._cleanupMedia();
-    this._releaseWakeLock();
-  }
-
-  cancel() {
-    if (this.recording) {
-      try {
-        this.recording.cancel();
-      } catch (err) {
-        console.warn('[SonioxService] Cancel error:', err);
-      }
-    }
-    this._cleanupMedia();
-    this._releaseWakeLock();
-  }
-
-  finalize() {
-    if (this.recording && this.isActive()) {
-      try {
-        this.recording.finalize();
-      } catch (err) {
-        console.warn('[SonioxService] Finalize error:', err);
-      }
-    }
-  }
-
-  static isSystemAudioSupported() {
-    return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
-  }
-
-  async _getMicStream(config) {
-    const audioConstraints = {
-      echoCancellation: config.echoCancellation ?? true,
-      noiseSuppression: config.noiseSuppression ?? true,
-      autoGainControl: config.autoGainControl ?? true,
-      channelCount: 1,
-      sampleRate: 44100
-    };
-    if (config.deviceId) {
-      audioConstraints.deviceId = { exact: config.deviceId };
-    }
-    return navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
-  }
-
-  async _getSystemStream() {
-    if (!SonioxService.isSystemAudioSupported()) {
-      const e = new Error('System audio capture is not supported in this browser. Use a desktop Chromium browser (Chrome/Edge).');
-      e.status = 'system_audio_unsupported';
-      throw e;
-    }
-    let displayStream;
-    try {
-      // Video is required by most browsers; it is discarded (not sent to Soniox).
-      displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false
-        },
-        systemAudio: 'include',
-        selfBrowserSurface: 'exclude',
-        preferCurrentTab: false
-      });
-    } catch (err) {
-      const e = new Error(`System audio error: ${err.name} - ${err.message}. Sharing was cancelled or blocked.`);
-      e.status = 'system_audio_denied';
-      throw e;
-    }
-
-    if (displayStream.getAudioTracks().length === 0) {
-      displayStream.getTracks().forEach((t) => t.stop());
-      const e = new Error('No audio was shared. When choosing what to share, pick a tab or entire screen and enable "Share audio" / "Share system audio".');
-      e.status = 'system_audio_missing';
-      throw e;
-    }
-    return displayStream;
   }
 
   /**
-   * Returns an audio-only MediaStream for the requested source.
-   * config.audioSource: 'mic' (default) | 'system' | 'both'
+   * Opens the audio source and starts transcribing, adding to existing tokens.
+   * Rejects with { status, message }; status 'cancelled' means cancel() was
+   * called while it was still starting.
    */
-  async _acquireAudioStream(config) {
-    const source = config.audioSource || 'mic';
-    this._extraStreams = [];
+  async start(config) {
+    this.cancel();
+    const attempt = this.attempt;
+    const ensureCurrent = () => {
+      if (attempt !== this.attempt) throw appError('cancelled', 'Cancelled');
+    };
 
-    if (source === 'mic') {
-      return this._getMicStream(config);
-    }
-
-    const displayStream = await this._getSystemStream();
-    this._extraStreams.push(displayStream);
-
-    // If the user clicks the browser's "Stop sharing" bar, stop transcription.
-    displayStream.getTracks().forEach((t) => {
-      t.addEventListener('ended', () => {
-        if (this.isActive()) this.stop();
+    let audio = null;
+    try {
+      audio = await openAudio(config, {
+        onEnded: () => { if (this.audio === audio) this.emit('sourceEnded'); },
+        onFallback: () => { if (attempt === this.attempt) this.emit('micFallback'); },
       });
+      ensureCurrent();
+      const { SonioxClient } = await this.loadSdk();
+      ensureCurrent();
+
+      this.audio = audio;
+      this.beginSegment();
+      // 'us' is the SDK's default region. https://docs.soniox.com/stt/data-residency
+      const client = new SonioxClient({
+        config: {
+          api_key: this.apiKey,
+          region: config.region && config.region !== 'us' ? config.region : undefined,
+        },
+      });
+      this.recording = client.realtime.record(this.buildRecordOptions(config, audio.stream));
+      this.wireRecording(this.recording);
+      this.setWakeLock(true);
+    } catch (err) {
+      audio?.close();
+      if (this.audio === audio) this.audio = null;
+      ensureCurrent();
+      throw err.status ? err : appError('start_failed', err.message || String(err));
+    }
+  }
+
+  buildRecordOptions(config, stream) {
+    const options = {
+      model: config.model,
+      enable_speaker_diarization: config.enableSpeakerDiarization,
+      enable_language_identification: config.enableLanguageIdentification,
+      enable_endpoint_detection: config.enableEndpointDetection,
+      source: new MediaStreamAudioSource(stream),
+      auto_reconnect: true, // Phones lose their connection all the time.
+    };
+    if (config.languageHints?.length) options.language_hints = config.languageHints;
+    if (config.terms?.length) options.context = { terms: config.terms };
+    if (config.translation) options.translation = config.translation;
+    return options;
+  }
+
+  wireRecording(recording) {
+    // Ignore events from a recording that has since been replaced.
+    const on = (event, handler) => recording.on(event, (data) => {
+      if (this.recording === recording) handler(data);
     });
 
-    if (source === 'system') {
-      // Audio-only stream; the video track stays alive (sharing continues) but isn't recorded.
-      return new MediaStream(displayStream.getAudioTracks());
-    }
-
-    // 'both': mix microphone + system audio into a single track
-    const micStream = await this._getMicStream(config);
-    this._extraStreams.push(micStream);
-
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this._audioContext = new AudioCtx();
-    const destination = this._audioContext.createMediaStreamDestination();
-    this._audioContext.createMediaStreamSource(new MediaStream(displayStream.getAudioTracks())).connect(destination);
-    this._audioContext.createMediaStreamSource(micStream).connect(destination);
-    if (this._audioContext.state === 'suspended') {
-      try { await this._audioContext.resume(); } catch (e) {}
-    }
-    return destination.stream;
+    on('connected', () => this.emit('connected'));
+    on('reconnecting', () => this.emit('reconnecting'));
+    on('reconnected', () => this.emit('connected'));
+    on('session_restart', () => this.beginSegment());
+    on('source_muted', () => this.emit('muted'));
+    on('source_unmuted', () => this.emit('unmuted'));
+    // The SDK already strips the <end>/<fin> marker tokens from results.
+    on('result', (result) => this.addResult(result));
+    on('finished', () => {
+      this.release();
+      this.emit('finished');
+    });
+    on('error', (err) => {
+      this.release();
+      this.emit('error', describeSdkError(err));
+    });
   }
 
-  _cleanupMedia() {
-    if (this.activeStream) {
-      try {
-        this.activeStream.getTracks().forEach((track) => track.stop());
-      } catch (e) {}
-      this.activeStream = null;
+  /**
+   * Stops listening right away and resolves once the last words have arrived
+   * (or after a timeout, keeping what we have). Never rejects.
+   */
+  stop() {
+    if (this.stopping) return this.stopping;
+    const { recording } = this;
+    if (!recording) {
+      this.cancel();
+      return Promise.resolve();
     }
-    if (this._extraStreams) {
-      for (const s of this._extraStreams) {
-        try {
-          s.getTracks().forEach((track) => track.stop());
-        } catch (e) {}
-      }
-      this._extraStreams = [];
-    }
-    if (this._audioContext) {
-      try { this._audioContext.close(); } catch (e) {}
-      this._audioContext = null;
+
+    let timer;
+    const timeout = new Promise((resolve) => { timer = setTimeout(resolve, STOP_TIMEOUT_MS); });
+    const stopped = recording.stop().catch((err) => console.warn('[SonioxService] Stop error:', err));
+    this.closeAudio();
+    this.setWakeLock(false);
+
+    const stopping = Promise.race([stopped, timeout]).then(() => {
+      clearTimeout(timer);
+      if (this.stopping === stopping) this.stopping = null;
+      if (this.recording === recording) this.cancel();
+    });
+    this.stopping = stopping;
+    return stopping;
+  }
+
+  /** Ends everything immediately, including a start still in progress. */
+  cancel() {
+    this.attempt += 1;
+    this.stopping = null;
+    const { recording } = this;
+    this.release();
+    try {
+      recording?.cancel();
+    } catch (err) {
+      console.warn('[SonioxService] Cancel error:', err);
     }
   }
 
-  async _requestWakeLock() {
-    if ('wakeLock' in navigator && navigator.wakeLock.request) {
-      try {
-        this.wakeLock = await navigator.wakeLock.request('screen');
-        this.wakeLock.addEventListener('release', () => {
-          this.wakeLock = null;
-        });
-      } catch (err) {
-        console.warn('[SonioxService] Screen wake lock not granted:', err);
-      }
-    }
+  release() {
+    this.recording = null;
+    this.keepPendingWords();
+    this.closeAudio();
+    this.setWakeLock(false);
   }
 
-  _releaseWakeLock() {
-    if (this.wakeLock) {
-      try {
-        this.wakeLock.release();
-      } catch (e) {}
+  closeAudio() {
+    this.audio?.close();
+    this.audio = null;
+  }
+
+  // --- Screen wake lock ---
+  setWakeLock(wanted) {
+    this.wantsWakeLock = wanted;
+    this.updateWakeLock();
+  }
+
+  async updateWakeLock() {
+    if (!this.wantsWakeLock) {
+      this.wakeLock?.release().catch(() => {});
       this.wakeLock = null;
+      return;
     }
+    if (!navigator.wakeLock || (this.wakeLock && !this.wakeLock.released)) return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (this.wantsWakeLock) this.wakeLock = lock;
+      else lock.release().catch(() => {});
+    } catch (err) {
+      console.warn('[SonioxService] Screen wake lock not granted:', err);
+    }
+  }
+}
+
+/** Maps an SDK error to the { status, message } shape the app displays. */
+function describeSdkError(err) {
+  if (err?.status) return err;
+  switch (err?.code) {
+    case 'auth_error':
+      return appError('api_key_invalid', 'Your Soniox API key was rejected. Check the key, and that it belongs to the selected region.');
+    case 'quota_exceeded':
+      return appError('quota_exceeded', `Soniox usage limit reached: ${err.message}`);
+    case 'connection_error':
+    case 'network_error':
+      return appError('connection_lost', 'Lost the connection to Soniox. Check your internet connection and try again.');
+    default:
+      return appError(err?.code || 'error', err?.message || String(err));
   }
 }

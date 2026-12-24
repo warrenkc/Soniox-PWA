@@ -1,5 +1,5 @@
 // Soniox Translator PWA Service Worker
-const CACHE_NAME = 'soniox-translator-v2.4.0';
+const CACHE_NAME = 'soniox-translator-v2.5.0';
 
 const PRECACHE_ASSETS = [
   './',
@@ -7,10 +7,13 @@ const PRECACHE_ASSETS = [
   './manifest.webmanifest',
   './css/styles.css',
   './js/app.js',
+  './js/audio-capture.js',
+  './js/languages.js',
+  './js/storage.js',
+  './js/transcript.js',
   './js/soniox-service.js',
   './js/ui-manager.js',
   './js/pwa-install.js',
-  './images/calming-green-landscape.jpg',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -103,6 +106,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch((error) => {
           console.warn(`[SW] Network fetch failed for: ${req.url}`, error);
+          return Response.error();
         });
     })
   );

@@ -1,85 +1,19 @@
 /**
  * Soniox Translator PWA
- * Mobile-first Speech-to-Text & Live Translation Application
+ * Connects the page to the transcription service: session controls, settings,
+ * history and exports.
  */
 import { SonioxService } from './soniox-service.js';
 import { UIManager } from './ui-manager.js';
 import { PWAInstaller } from './pwa-install.js';
+import { isSystemAudioSupported } from './audio-capture.js';
+import { LANGUAGE_NAMES, languageName, parseLanguageHints } from './languages.js';
+import { draftStore, historyStore, settingsStore } from './storage.js';
+import { groupTokens, joinText, splitTokens, toJson, toSrt, toTxt } from './transcript.js';
 
-// Languages supported by Soniox real-time STT + translation (any pair)
-// https://docs.soniox.com/stt/concepts/supported-languages
-const LANGUAGE_NAMES = {
-  any: 'Auto-detect',
-  af: 'Afrikaans',
-  sq: 'Albanian',
-  ar: 'Arabic',
-  az: 'Azerbaijani',
-  eu: 'Basque',
-  be: 'Belarusian',
-  bn: 'Bengali',
-  bs: 'Bosnian',
-  bg: 'Bulgarian',
-  ca: 'Catalan',
-  zh: 'Chinese',
-  hr: 'Croatian',
-  cs: 'Czech',
-  da: 'Danish',
-  nl: 'Dutch',
-  en: 'English',
-  et: 'Estonian',
-  fi: 'Finnish',
-  fr: 'French',
-  gl: 'Galician',
-  de: 'German',
-  el: 'Greek',
-  gu: 'Gujarati',
-  he: 'Hebrew',
-  hi: 'Hindi',
-  hu: 'Hungarian',
-  id: 'Indonesian',
-  it: 'Italian',
-  ja: 'Japanese',
-  kn: 'Kannada',
-  kk: 'Kazakh',
-  ko: 'Korean',
-  lv: 'Latvian',
-  lt: 'Lithuanian',
-  mk: 'Macedonian',
-  ms: 'Malay',
-  ml: 'Malayalam',
-  mr: 'Marathi',
-  no: 'Norwegian',
-  fa: 'Persian',
-  pl: 'Polish',
-  pt: 'Portuguese',
-  pa: 'Punjabi',
-  ro: 'Romanian',
-  ru: 'Russian',
-  sr: 'Serbian',
-  sk: 'Slovak',
-  sl: 'Slovenian',
-  es: 'Spanish',
-  sw: 'Swahili',
-  sv: 'Swedish',
-  tl: 'Tagalog',
-  ta: 'Tamil',
-  te: 'Telugu',
-  th: 'Thai',
-  tr: 'Turkish',
-  uk: 'Ukrainian',
-  ur: 'Urdu',
-  vi: 'Vietnamese',
-  cy: 'Welsh',
-};
+const DRAFT_INTERVAL_MS = 2000;
 
-// Initialize services
-const soniox = new SonioxService();
-const ui = new UIManager();
-const pwa = new PWAInstaller();
-
-// State
-let recordingState = 'idle'; // 'idle' | 'recording' | 'paused'
-let appSettings = {
+const DEFAULT_SETTINGS = {
   mode: 'translate', // 'translate' | 'transcribe' (speech-to-text only)
   region: 'us',
   model: 'stt-rt-v6',
@@ -94,518 +28,423 @@ let appSettings = {
   noiseSuppression: true,
   autoGainControl: true,
   languageHints: [],
-  customTerms: ''
+  customTerms: '',
 };
 
-// DOM Elements
-const elements = {
-  // Translation Panes
-  origTranslateContainer: document.getElementById('origTranslateContainer'),
-  targetTranslateContainer: document.getElementById('targetTranslateContainer'),
-  transPaneTitle: document.getElementById('transPaneTitle'),
-  transPlaceholderText: document.getElementById('transPlaceholderText'),
-  // Options Popover Menu
-  paneOptionsBtn: document.getElementById('paneOptionsBtn'),
-  paneOptionsMenu: document.getElementById('paneOptionsMenu'),
-  menuRotateBtn: document.getElementById('menuRotateBtn'),
-  menuCopyOrigBtn: document.getElementById('menuCopyOrigBtn'),
-  menuCopyTransBtn: document.getElementById('menuCopyTransBtn'),
-  menuCopyTransLabel: document.getElementById('menuCopyTransLabel'),
-  menuTextSizeBtn: document.getElementById('menuTextSizeBtn'),
-  // Language Selector Bar
-  languageSelectorBar: document.getElementById('languageSelectorBar'),
-  sourceLangSelect: document.getElementById('sourceLangSelect'),
-  targetLangSelect: document.getElementById('targetLangSelect'),
-  // Controls
-  controlsIdle: document.getElementById('controlsIdle'),
-  controlsRecording: document.getElementById('controlsRecording'),
-  controlsPaused: document.getElementById('controlsPaused'),
-  btnOpenSettings: document.getElementById('btnOpenSettings'),
-  btnStartListening: document.getElementById('btnStartListening'),
-  btnSaveToHistory: document.getElementById('btnSaveToHistory'),
-  btnPauseRecording: document.getElementById('btnPauseRecording'),
-  btnDiscardRecording: document.getElementById('btnDiscardRecording'),
-  btnResumeRecording: document.getElementById('btnResumeRecording'),
-  btnDoneRecording: document.getElementById('btnDoneRecording'),
-  // Timers
-  timerIdle: document.getElementById('timerIdle'),
-  timerRunning: document.getElementById('timerRunning'),
-  timerPaused: document.getElementById('timerPaused'),
-  // Bottom Tab Bar
-  bottomTabBar: document.getElementById('bottomTabBar'),
-  tabHistory: document.getElementById('tabHistory'),
-  tabTranscribe: document.getElementById('tabTranscribe'),
-  tabTranslator: document.getElementById('tabTranslator'),
-  // Modals
-  settingsModalEl: document.getElementById('settingsModal'),
-  exportModalEl: document.getElementById('exportModal'),
-  textSizeModalEl: document.getElementById('textSizeModal'),
-  textSizeValueDisplay: document.getElementById('textSizeValueDisplay'),
-  textSizeSlider: document.getElementById('textSizeSlider'),
-  btnPresetSmall: document.getElementById('btnPresetSmall'),
-  btnPresetDefault: document.getElementById('btnPresetDefault'),
-  btnPresetLarge: document.getElementById('btnPresetLarge'),
-  // Settings Inputs
-  apiKeyInput: document.getElementById('apiKeyInput'),
-  saveApiKeyBtn: document.getElementById('saveApiKeyBtn'),
-  toggleApiKeyVisibility: document.getElementById('toggleApiKeyVisibility'),
-  micSelect: document.getElementById('micSelect'),
-  audioSourceSelect: document.getElementById('audioSourceSelect'),
-  micSelectGroup: document.getElementById('micSelectGroup'),
-  regionSelect: document.getElementById('regionSelect'),
-  modelSelect: document.getElementById('modelSelect'),
-  settingDiarization: document.getElementById('settingDiarization'),
-  settingLangId: document.getElementById('settingLangId'),
-  settingEndpoint: document.getElementById('settingEndpoint'),
-  settingEcho: document.getElementById('settingEcho'),
-  settingNoise: document.getElementById('settingNoise'),
-  settingGain: document.getElementById('settingGain'),
-  settingLangHints: document.getElementById('settingLangHints'),
-  settingCustomTerms: document.getElementById('settingCustomTerms'),
-  // Language Modal Selects
-  // Export Buttons
-  exportTxtBtn: document.getElementById('exportTxtBtn'),
-  exportSrtBtn: document.getElementById('exportSrtBtn'),
-  exportJsonBtn: document.getElementById('exportJsonBtn'),
-  // History Elements
-  historyListContainer: document.getElementById('historyListContainer'),
-  historyCount: document.getElementById('historyCount'),
-  clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+const $ = (id) => document.getElementById(id);
+
+// Settings form controls that map directly to a setting.
+const CHECKBOX_SETTINGS = {
+  settingDiarization: 'enableSpeakerDiarization',
+  settingLangId: 'enableLanguageIdentification',
+  settingEndpoint: 'enableEndpointDetection',
+  settingEcho: 'echoCancellation',
+  settingNoise: 'noiseSuppression',
+  settingGain: 'autoGainControl',
 };
 
-// Bootstrap Modal Instances
+const soniox = new SonioxService();
+const ui = new UIManager();
+const pwa = new PWAInstaller(ui);
+
+let settings = loadSettings();
 let modals = {};
 
-// Initialize App
-document.addEventListener('DOMContentLoaded', async () => {
+// The conversation on screen.
+let state = 'idle'; // 'idle' | 'connecting' | 'recording' | 'paused' | 'finishing'
+let sessionId = null; // History id, so saving the same conversation twice updates it.
+let startRun = 0; // Bumped to abandon a start that is still in progress.
+let dismissUndo = null;
+
+// Module scripts run once the document is parsed, so the page is ready here.
+init();
+
+function init() {
   if (window.bootstrap) {
-    if (elements.settingsModalEl) modals.settings = new window.bootstrap.Modal(elements.settingsModalEl);
-    if (elements.exportModalEl) modals.export = new window.bootstrap.Modal(elements.exportModalEl);
-    if (elements.textSizeModalEl) modals.textSize = new window.bootstrap.Modal(elements.textSizeModalEl);
+    modals = {
+      settings: new window.bootstrap.Modal($('settingsModal')),
+      export: new window.bootstrap.Modal($('exportModal')),
+      textSize: new window.bootstrap.Modal($('textSizeModal')),
+    };
   }
 
+  applyLaunchMode();
   populateLanguageSelects();
-  loadStoredSettings();
   ui.init();
   pwa.init();
   updateLanguageUI();
-  if (appSettings.mode !== 'transcribe') appSettings.mode = 'translate';
-  applyModeClass();
-  switchView(isTranscribeMode() ? 'transcribe' : 'translator');
+  switchView(settings.mode === 'transcribe' ? 'transcribe' : 'translator');
   setupEventListeners();
   setupSonioxCallbacks();
-  await enumerateAudioDevices();
+  setState('idle');
+  enumerateMicrophones();
+  recoverDraft();
+  soniox.loadSdk().catch(() => {}); // Preload; a failure is reported on Start.
 
-  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
-    navigator.mediaDevices.addEventListener('devicechange', enumerateAudioDevices);
-  }
-
-  // Check if API key is configured
   if (!soniox.getApiKey()) {
-    setTimeout(() => {
-      ui.showToast('Please enter your Soniox API Key in Settings', 'info');
-    }, 800);
+    ui.showToast('Add your Soniox API key to get started', 'info', {
+      action: { label: 'Open Settings', onClick: () => modals.settings?.show() },
+    });
   }
-});
-
-// --- Settings Management ---
-function loadStoredSettings() {
-  const saved = localStorage.getItem('soniox_translator_settings');
-  if (saved) {
-    try {
-      const parsed = JSON.parse(saved);
-      if (parsed.model === 'stt-rt-preview') {
-        parsed.model = 'stt-rt-v6';
-      }
-      appSettings = { ...appSettings, ...parsed };
-    } catch (e) {}
-  }
-
-  if (elements.apiKeyInput) elements.apiKeyInput.value = soniox.getApiKey();
-  if (elements.regionSelect) elements.regionSelect.value = appSettings.region || 'us';
-  if (elements.modelSelect) elements.modelSelect.value = appSettings.model;
-  if (elements.audioSourceSelect) {
-    if (!SonioxService.isSystemAudioSupported()) {
-      elements.audioSourceSelect.querySelectorAll('option[value="system"], option[value="both"]').forEach(o => { o.disabled = true; });
-      if (appSettings.audioSource !== 'mic') appSettings.audioSource = 'mic';
-    }
-    elements.audioSourceSelect.value = appSettings.audioSource || 'mic';
-    updateAudioSourceUI();
-  }
-  if (elements.settingDiarization) elements.settingDiarization.checked = appSettings.enableSpeakerDiarization;
-  if (elements.settingLangId) elements.settingLangId.checked = appSettings.enableLanguageIdentification;
-  if (elements.settingEndpoint) elements.settingEndpoint.checked = appSettings.enableEndpointDetection;
-  if (elements.settingEcho) elements.settingEcho.checked = appSettings.echoCancellation;
-  if (elements.settingNoise) elements.settingNoise.checked = appSettings.noiseSuppression;
-  if (elements.settingGain) elements.settingGain.checked = appSettings.autoGainControl;
-  if (elements.settingLangHints) elements.settingLangHints.value = (appSettings.languageHints || []).join(', ');
-  if (elements.settingCustomTerms) elements.settingCustomTerms.value = appSettings.customTerms || '';
-
-  if (!LANGUAGE_NAMES[appSettings.sourceLanguage]) appSettings.sourceLanguage = 'any';
-  if (!LANGUAGE_NAMES[appSettings.targetLanguage] || appSettings.targetLanguage === 'any') appSettings.targetLanguage = 'en';
 }
 
-function saveCurrentSettings() {
-  appSettings.region = elements.regionSelect?.value || 'us';
-  appSettings.model = elements.modelSelect?.value || 'stt-rt-v6';
-  appSettings.enableSpeakerDiarization = !!elements.settingDiarization?.checked;
-  appSettings.enableLanguageIdentification = !!elements.settingLangId?.checked;
-  appSettings.enableEndpointDetection = !!elements.settingEndpoint?.checked;
-  appSettings.echoCancellation = !!elements.settingEcho?.checked;
-  appSettings.noiseSuppression = !!elements.settingNoise?.checked;
-  appSettings.autoGainControl = !!elements.settingGain?.checked;
-  appSettings.deviceId = elements.micSelect?.value || '';
-  appSettings.audioSource = elements.audioSourceSelect?.value || 'mic';
+/** Home screen shortcuts open the app with ?mode=transcribe or ?mode=translate-to. */
+function applyLaunchMode() {
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (!mode) return;
+  settings.mode = mode === 'transcribe' ? 'transcribe' : 'translate';
+  settingsStore.save(settings);
+  history.replaceState(null, '', location.pathname);
+}
 
-  const hintsVal = elements.settingLangHints?.value || '';
-  appSettings.languageHints = hintsVal.split(',').map(s => s.trim()).filter(Boolean);
-  appSettings.customTerms = elements.settingCustomTerms?.value || '';
+// --- Settings ---
+function loadSettings() {
+  const loaded = { ...DEFAULT_SETTINGS, ...settingsStore.load() };
+  if (loaded.model === 'stt-rt-preview') loaded.model = DEFAULT_SETTINGS.model;
+  if (loaded.mode !== 'transcribe') loaded.mode = 'translate';
+  if (!LANGUAGE_NAMES[loaded.sourceLanguage]) loaded.sourceLanguage = 'any';
+  if (!LANGUAGE_NAMES[loaded.targetLanguage] || loaded.targetLanguage === 'any') loaded.targetLanguage = 'en';
+  if (!isSystemAudioSupported()) loaded.audioSource = 'mic';
+  return loaded;
+}
 
-  localStorage.setItem('soniox_translator_settings', JSON.stringify(appSettings));
+/** Runs whenever Settings opens, so cancelled edits never linger. */
+function fillSettingsForm() {
+  $('apiKeyInput').value = soniox.getApiKey();
+  $('regionSelect').value = settings.region;
+  $('modelSelect').value = settings.model;
+  $('audioSourceSelect').value = settings.audioSource;
+  $('audioSourceSelect').querySelectorAll('option:not([value="mic"])').forEach((option) => {
+    option.disabled = !isSystemAudioSupported();
+  });
+  for (const [id, key] of Object.entries(CHECKBOX_SETTINGS)) $(id).checked = settings[key];
+  $('settingLangHints').value = settings.languageHints.map((code) => languageName(code, code)).join(', ');
+  $('settingCustomTerms').value = settings.customTerms;
+  updateAudioSourceUI();
+  enumerateMicrophones();
+}
+
+function saveSettingsForm() {
+  const hints = parseLanguageHints($('settingLangHints').value);
+  soniox.setApiKey($('apiKeyInput').value);
+  settings.region = $('regionSelect').value || DEFAULT_SETTINGS.region;
+  settings.model = $('modelSelect').value || DEFAULT_SETTINGS.model;
+  settings.audioSource = $('audioSourceSelect').value || DEFAULT_SETTINGS.audioSource;
+  settings.deviceId = $('micSelect').value;
+  settings.languageHints = hints.codes;
+  settings.customTerms = $('settingCustomTerms').value.trim();
+  for (const [id, key] of Object.entries(CHECKBOX_SETTINGS)) settings[key] = $(id).checked;
+
+  const saved = settingsStore.save(settings);
+  modals.settings?.hide();
+  render();
+  if (!saved) ui.showToast('Settings could not be saved on this device', 'danger');
+  else if (hints.unknown.length) ui.showToast(`Settings saved, but these language hints were not recognized: ${hints.unknown.join(', ')}`, 'warning');
+  else ui.showToast('Settings saved', 'success');
 }
 
 function populateLanguageSelects() {
-  const sorted = Object.entries(LANGUAGE_NAMES)
+  const options = Object.entries(LANGUAGE_NAMES)
     .filter(([code]) => code !== 'any')
-    .sort((a, b) => a[1].localeCompare(b[1]));
-  const optionsHtml = sorted.map(([code, name]) => `<option value="${code}">${name}</option>`).join('');
-  if (elements.sourceLangSelect) {
-    elements.sourceLangSelect.innerHTML = `<option value="any">Auto-detect</option>${optionsHtml}`;
-  }
-  if (elements.targetLangSelect) {
-    elements.targetLangSelect.innerHTML = optionsHtml;
-  }
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([code, name]) => `<option value="${code}">${name}</option>`)
+    .join('');
+  $('sourceLangSelect').innerHTML = `<option value="any">${LANGUAGE_NAMES.any}</option>${options}`;
+  $('targetLangSelect').innerHTML = options;
 }
 
 function onLanguageChange() {
-  appSettings.sourceLanguage = elements.sourceLangSelect?.value || 'any';
-  appSettings.targetLanguage = elements.targetLangSelect?.value || 'en';
-  saveCurrentSettings();
+  settings.sourceLanguage = $('sourceLangSelect').value;
+  settings.targetLanguage = $('targetLangSelect').value;
+  settingsStore.save(settings);
   updateLanguageUI();
-  renderPanes();
+  render();
 }
 
 function updateLanguageUI() {
-  const srcName = LANGUAGE_NAMES[appSettings.sourceLanguage] || 'Any';
-  const trgName = LANGUAGE_NAMES[appSettings.targetLanguage] || 'English';
-
-  if (elements.sourceLangSelect) {
-    elements.sourceLangSelect.value = appSettings.sourceLanguage || 'any';
-    elements.sourceLangSelect.title = `Speech language: ${srcName}`;
-  }
-  if (elements.targetLangSelect) {
-    elements.targetLangSelect.value = appSettings.targetLanguage || 'en';
-    elements.targetLangSelect.title = `Translate to: ${trgName}`;
-  }
-
-  if (elements.transPaneTitle) elements.transPaneTitle.textContent = `${trgName.toUpperCase()} TRANSLATION`;
-  if (elements.menuCopyTransLabel) elements.menuCopyTransLabel.textContent = `Copy ${trgName}`;
-  if (elements.transPlaceholderText) elements.transPlaceholderText.textContent = `Conversation in ${trgName} will appear here...`;
+  const target = languageName(settings.targetLanguage);
+  $('sourceLangSelect').value = settings.sourceLanguage;
+  $('targetLangSelect').value = settings.targetLanguage;
+  $('transPaneTitle').textContent = `${target} translation`;
+  $('menuCopyTransLabel').textContent = `Copy ${target}`;
 }
 
-// --- Audio Devices ---
 function updateAudioSourceUI() {
-  const source = elements.audioSourceSelect?.value || 'mic';
-  elements.micSelectGroup?.classList.toggle('d-none', source === 'system');
+  $('micSelectGroup').classList.toggle('d-none', $('audioSourceSelect').value === 'system');
 }
 
-async function enumerateAudioDevices() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+async function enumerateMicrophones() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
-    const audioInputs = devices.filter(d => d.kind === 'audioinput');
-
-    if (elements.micSelect) {
-      elements.micSelect.innerHTML = '<option value="">Default Microphone</option>';
-      audioInputs.forEach((device, idx) => {
-        const option = document.createElement('option');
-        option.value = device.deviceId;
-        option.textContent = device.label || `Microphone ${idx + 1}`;
-        if (device.deviceId === appSettings.deviceId) {
-          option.selected = true;
-        }
-        elements.micSelect.appendChild(option);
-      });
+    // Until the microphone is allowed, browsers list devices without id or name.
+    const mics = devices.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default');
+    const options = [new Option('Default Microphone', '')];
+    mics.forEach((mic, i) => options.push(new Option(mic.label || `Microphone ${i + 1}`, mic.deviceId)));
+    if (settings.deviceId && !mics.some((mic) => mic.deviceId === settings.deviceId)) {
+      options.push(new Option('Your chosen microphone (not connected)', settings.deviceId));
     }
+    $('micSelect').replaceChildren(...options);
+    $('micSelect').value = settings.deviceId;
   } catch (err) {
     console.warn('[Audio] Device enumeration failed:', err);
   }
 }
 
-// --- Recording State Machine ---
-function setRecordingState(newState) {
-  recordingState = newState;
+// --- Session state ---
+function setState(newState) {
+  state = newState;
+  const isLive = state === 'connecting' || state === 'recording';
+  document.body.classList.toggle('is-recording', isLive);
 
-  // Manage recording session classes for responsive edge-to-edge layout
-  if (newState === 'recording' || newState === 'paused') {
-    document.body.classList.add('recording-session');
-    document.querySelector('.mobile-app-wrapper')?.classList.add('recording-session');
-    if (newState === 'recording') {
-      document.body.classList.add('is-recording');
-    } else {
-      document.body.classList.remove('is-recording');
-    }
-  } else {
-    document.body.classList.remove('recording-session', 'is-recording');
-    document.querySelector('.mobile-app-wrapper')?.classList.remove('recording-session', 'is-recording');
-  }
+  $('controlsIdle').classList.toggle('d-none', state !== 'idle');
+  $('controlsRecording').classList.toggle('d-none', !isLive);
+  $('controlsPaused').classList.toggle('d-none', state !== 'paused' && state !== 'finishing');
+  // Hide everything but the text while listening.
+  $('languageSelectorBar').classList.toggle('d-none', isLive);
+  $('bottomTabBar').classList.toggle('d-none', isLive);
 
-  if (newState === 'idle') {
-    elements.controlsIdle?.classList.remove('d-none');
-    elements.controlsRecording?.classList.add('d-none');
-    elements.controlsPaused?.classList.add('d-none');
+  $('btnFinishRecording').classList.toggle('d-none', state !== 'recording');
+  setRecordingLabel(state === 'connecting' ? 'Connecting…' : 'Pause');
+  $('resumeLabel').textContent = state === 'finishing' ? 'Saving…' : 'Resume';
+  ['btnDiscardRecording', 'btnResumeRecording', 'btnDoneRecording'].forEach((id) => {
+    $(id).disabled = state === 'finishing';
+  });
 
-    elements.languageSelectorBar?.classList.remove('d-none');
-    elements.bottomTabBar?.classList.remove('d-none');
-
-    ui.updateTimerDisplay(elements.timerIdle);
-  } else if (newState === 'recording') {
-    elements.controlsIdle?.classList.add('d-none');
-    elements.controlsRecording?.classList.remove('d-none');
-    elements.controlsPaused?.classList.add('d-none');
-
-    // Hide language selector & bottom nav to maximize focus (Screenshot 3)
-    elements.languageSelectorBar?.classList.add('d-none');
-    elements.bottomTabBar?.classList.add('d-none');
-
-    ui.startTimer(elements.timerRunning);
-  } else if (newState === 'paused') {
-    elements.controlsIdle?.classList.add('d-none');
-    elements.controlsRecording?.classList.add('d-none');
-    elements.controlsPaused?.classList.remove('d-none');
-
-    // Show language selector & bottom nav when paused (Screenshot 1)
-    elements.languageSelectorBar?.classList.remove('d-none');
-    elements.bottomTabBar?.classList.remove('d-none');
-
-    ui.pauseTimer();
-    ui.updateTimerDisplay(elements.timerPaused);
-  }
+  if (state === 'recording') ui.timer.start();
+  else ui.timer.pause();
+  render();
 }
 
-// --- Start, Pause, Resume, Discard, Done ---
-async function startTranslation(isResume = false) {
+function setRecordingLabel(text) {
+  $('pauseLabel').textContent = text;
+}
+
+/** Where to land when listening ends: never drop text that is not saved yet. */
+function stopListeningUI() {
+  setState(soniox.getTokens().length > 0 ? 'paused' : 'idle');
+}
+
+// --- Start, Pause, Finish, Discard ---
+function buildSessionConfig() {
+  const { sourceLanguage, languageHints } = settings;
+  const hints = sourceLanguage === 'any' ? languageHints : [...new Set([sourceLanguage, ...languageHints])];
+  return {
+    ...settings,
+    languageHints: parseLanguageHints(hints.join(',')).codes,
+    terms: settings.customTerms.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
+    // Transcribe mode is plain speech-to-text: no translation requested.
+    translation: isTranscribeMode() ? null : { type: 'one_way', target_language: settings.targetLanguage },
+  };
+}
+
+async function startSession({ resume = false } = {}) {
+  if (state !== (resume ? 'paused' : 'idle')) return;
   if (!soniox.getApiKey()) {
-    ui.showToast('Please enter your Soniox API Key in Settings first.', 'warning');
-    if (modals.settings) modals.settings.show();
+    ui.showToast('Add your Soniox API key first', 'warning');
+    modals.settings?.show();
+    return;
+  }
+  if (!navigator.onLine) {
+    ui.showToast('You are offline. Listening needs an internet connection.', 'warning');
     return;
   }
 
-  const config = {
-    region: appSettings.region || 'us',
-    model: appSettings.model,
-    enableSpeakerDiarization: appSettings.enableSpeakerDiarization,
-    enableLanguageIdentification: appSettings.enableLanguageIdentification,
-    enableEndpointDetection: appSettings.enableEndpointDetection,
-    echoCancellation: appSettings.echoCancellation,
-    noiseSuppression: appSettings.noiseSuppression,
-    autoGainControl: appSettings.autoGainControl,
-    deviceId: appSettings.deviceId || undefined,
-    audioSource: appSettings.audioSource || 'mic',
-    append: isResume,
-  };
-
-  // Transcribe mode is plain speech-to-text: no translation requested
-  if (!isTranscribeMode()) {
-    config.translation = {
-      type: 'one_way',
-      target_language: appSettings.targetLanguage || 'en'
-    };
+  dismissUndo?.();
+  const run = ++startRun;
+  if (!resume) {
+    sessionId = Date.now();
+    soniox.clearTokens();
+    ui.timer.set(0);
   }
-
-  // Add source language hints if specified
-  const hints = [...(appSettings.languageHints || [])];
-  if (appSettings.sourceLanguage && appSettings.sourceLanguage !== 'any') {
-    if (!hints.includes(appSettings.sourceLanguage)) {
-      hints.unshift(appSettings.sourceLanguage);
-    }
-  }
-  if (hints.length > 0) {
-    config.languageHints = hints;
-  }
-
-  if (appSettings.customTerms && appSettings.customTerms.trim()) {
-    const terms = appSettings.customTerms.split(',').map(s => s.trim()).filter(Boolean);
-    if (terms.length > 0) {
-      config.context = { terms };
-    }
-  }
+  setState('connecting');
 
   try {
-    if (!isResume) {
-      ui.resetTimer(elements.timerRunning);
-    }
-    setRecordingState('recording');
-    await soniox.startTranscription(config);
+    await soniox.stop(); // Resuming quickly: let the last words arrive first.
+    if (run !== startRun) return;
+    await soniox.start(buildSessionConfig());
+    enumerateMicrophones(); // Names are available once the microphone is allowed.
   } catch (err) {
-    console.error('Failed to start transcription:', err);
-    setRecordingState('idle');
+    if (run === startRun && err.status !== 'cancelled') handleError(err);
   }
 }
 
-function pauseTranslation() {
-  if (soniox.isActive()) {
-    soniox.stop();
-  }
-  setRecordingState('paused');
-  ui.showToast('Recording paused', 'info');
-}
-
-function resumeTranslation() {
-  startTranslation(true);
-}
-
-function discardTranslation() {
-  if (soniox.isActive()) {
+async function pauseSession(message = 'Paused') {
+  if (state === 'connecting') {
+    startRun += 1;
     soniox.cancel();
+    stopListeningUI();
+    return;
   }
+  if (state !== 'recording') return;
+  setState('paused');
+  ui.showToast(message);
+  await soniox.stop();
+  saveDraft();
+}
+
+async function finishSession() {
+  if (state !== 'recording' && state !== 'paused') return;
+  setState('finishing');
+  await soniox.stop();
+
+  const entry = buildHistoryEntry();
+  if (entry && !historyStore.save(entry)) {
+    setState('paused');
+    ui.showToast('Could not save: storage on this device is full. Delete old conversations or export this one.', 'danger');
+    return;
+  }
+  draftStore.clear();
+  ui.timer.set(0);
+  setState('idle');
+  if (entry) {
+    ui.showToast('Saved to History', 'success', { action: { label: 'View', onClick: () => switchView('history') } });
+  } else {
+    ui.showToast('Nothing was said, so nothing was saved');
+  }
+}
+
+function discardSession() {
+  if (state !== 'paused') return;
+  soniox.cancel();
+  const tokens = soniox.getTokens();
+  const elapsedMs = ui.timer.totalMs;
+
   soniox.clearTokens();
-  ui.resetTimer(elements.timerIdle);
-  renderPanes();
-  setRecordingState('idle');
-  ui.showToast('Session discarded', 'info');
+  draftStore.clear();
+  ui.timer.set(0);
+  setState('idle');
+
+  if (tokens.length === 0) return;
+  dismissUndo = ui.showToast('Conversation discarded', 'info', {
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        soniox.setTokens(tokens);
+        ui.timer.set(elapsedMs);
+        setState('paused');
+        saveDraft();
+      },
+    },
+  });
 }
 
-function doneTranslation() {
-  if (soniox.isActive()) {
-    soniox.finalize();
-  }
-  saveSessionToHistory();
-  ui.resetTimer(elements.timerIdle);
-  setRecordingState('idle');
-  ui.showToast(`${isTranscribeMode() ? 'Transcript' : 'Translation'} completed & saved to History!`, 'success');
+function handleError(err) {
+  ui.showToast(err.message || err.status, 'danger');
+  if (err.status === 'api_key_invalid') modals.settings?.show();
+  if (state === 'connecting' || state === 'recording') stopListeningUI();
+  saveDraft();
 }
 
-// --- History Persistence ---
-function saveCurrentRecordingToHistory() {
-  const all = [...soniox.finalTokens, ...soniox.nonFinalTokens];
-  const origTokens = all.filter(t => t.translation_status !== 'translation');
-  const transTokens = all.filter(t => t.translation_status === 'translation');
+function setupSonioxCallbacks() {
+  let renderQueued = false;
+  soniox.on('update', () => {
+    scheduleDraft();
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      render();
+    });
+  });
 
-  const origText = origTokens.map(t => t.text).join('').trim();
-  const transText = transTokens.map(t => t.text).join('').trim();
+  soniox.on('connected', () => {
+    if (state === 'connecting') setState('recording');
+    else if (state === 'recording') setRecordingLabel('Pause');
+  });
+  soniox.on('reconnecting', () => setRecordingLabel('Reconnecting…'));
+  soniox.on('muted', () => setRecordingLabel('Mic muted'));
+  soniox.on('unmuted', () => setRecordingLabel(state === 'connecting' ? 'Connecting…' : 'Pause'));
+  soniox.on('micFallback', () => ui.showToast('Your chosen microphone is not connected. Using the default one.', 'warning'));
+  soniox.on('sourceEnded', () => pauseSession('Paused: the audio source was disconnected'));
+  soniox.on('finished', () => {
+    // The server ended the session on its own (for example, its time limit).
+    if (state !== 'recording') return;
+    stopListeningUI();
+    ui.showToast('The session ended. Tap Resume to continue.', 'warning');
+  });
+  soniox.on('error', handleError);
+}
 
-  if (!origText && !transText) {
-    ui.showToast('No recording to save yet. Record some speech first.', 'warning');
-    return;
-  }
-
-  const session = {
-    id: Date.now(),
-    date: new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    sourceLang: LANGUAGE_NAMES[appSettings.sourceLanguage] || 'Any',
-    targetLang: LANGUAGE_NAMES[appSettings.targetLanguage] || 'English',
-    mode: appSettings.mode,
+// --- Saving ---
+function buildHistoryEntry() {
+  const { original, translation } = splitTokens(soniox.getTokens());
+  const origText = joinText(original);
+  const transText = isTranscribeMode() ? '' : joinText(translation);
+  if (!origText && !transText) return null;
+  return {
+    id: sessionId,
+    date: new Date(sessionId).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    sourceLang: languageName(settings.sourceLanguage),
+    targetLang: languageName(settings.targetLanguage),
+    mode: settings.mode,
     origText,
-    transText
+    transText,
   };
-
-  try {
-    const history = JSON.parse(localStorage.getItem('soniox_history') || '[]');
-    if (history.length > 0 && history[0].origText === origText && history[0].transText === transText) {
-      ui.showToast('Already saved to History!', 'info');
-      return;
-    }
-    history.unshift(session);
-    localStorage.setItem('soniox_history', JSON.stringify(history.slice(0, 50)));
-
-    // Button feedback
-    if (elements.btnSaveToHistory) {
-      const originalHtml = elements.btnSaveToHistory.innerHTML;
-      elements.btnSaveToHistory.innerHTML = '<i class="bi bi-check-lg text-white"></i>';
-      setTimeout(() => {
-        elements.btnSaveToHistory.innerHTML = originalHtml;
-      }, 1500);
-    }
-
-    ui.showToast('Recording saved to History!', 'success');
-  } catch (e) {
-    console.warn('Failed to save session to history:', e);
-    ui.showToast('Failed to save to history', 'danger');
-  }
 }
 
-function saveSessionToHistory() {
-  const all = [...soniox.finalTokens, ...soniox.nonFinalTokens];
-  if (all.length === 0) return;
+// The conversation in progress is kept on the device, so a closed tab, dead
+// battery or crash does not lose it.
+let draftTimer = null;
 
-  const origTokens = all.filter(t => t.translation_status !== 'translation');
-  const transTokens = all.filter(t => t.translation_status === 'translation');
-
-  const origText = origTokens.map(t => t.text).join('').trim();
-  const transText = transTokens.map(t => t.text).join('').trim();
-
-  if (!origText && !transText) return;
-
-  const session = {
-    id: Date.now(),
-    date: new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    sourceLang: LANGUAGE_NAMES[appSettings.sourceLanguage] || 'Any',
-    targetLang: LANGUAGE_NAMES[appSettings.targetLanguage] || 'English',
-    mode: appSettings.mode,
-    origText,
-    transText
-  };
-
-  try {
-    const history = JSON.parse(localStorage.getItem('soniox_history') || '[]');
-    history.unshift(session);
-    // Keep last 30 sessions
-    localStorage.setItem('soniox_history', JSON.stringify(history.slice(0, 30)));
-  } catch (e) {
-    console.warn('Failed to save session to history:', e);
-  }
+function scheduleDraft() {
+  draftTimer ??= setTimeout(saveDraft, DRAFT_INTERVAL_MS);
 }
 
-function loadHistory() {
-  try {
-    return JSON.parse(localStorage.getItem('soniox_history') || '[]');
-  } catch (e) {
-    return [];
-  }
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  if (state === 'idle') return; // Already saved or discarded.
+  const entry = buildHistoryEntry();
+  if (entry) draftStore.save(entry);
 }
 
+function recoverDraft() {
+  const draft = draftStore.load();
+  if (!draft?.id) return;
+  if (!historyStore.save(draft)) return;
+  draftStore.clear();
+  ui.showToast('Your last conversation was interrupted. It is saved in History.', 'info', {
+    action: { label: 'View', onClick: () => switchView('history') },
+  });
+}
+
+// --- History ---
 function renderHistoryList() {
-  if (!elements.historyListContainer) return;
+  const items = historyStore.list();
+  $('historyCount').textContent = `${items.length} saved conversation${items.length === 1 ? '' : 's'}`;
+  $('clearHistoryBtn').classList.toggle('d-none', items.length === 0);
 
-  const history = loadHistory();
+  $('historyListContainer').innerHTML = items.length ? items.map(historyCardHtml).join('') : `
+    <div class="history-empty">
+      <i class="bi bi-clock-history"></i>
+      <h2>No saved conversations yet</h2>
+      <p>Finish a recording and it will appear here.</p>
+    </div>
+  `;
+}
 
-  if (elements.historyCount) {
-    elements.historyCount.textContent = `${history.length} saved conversation${history.length === 1 ? '' : 's'}`;
-  }
-  elements.clearHistoryBtn?.classList.toggle('d-none', history.length === 0);
-
-  if (history.length === 0) {
-    elements.historyListContainer.innerHTML = `
-      <div class="history-empty">
-        <i class="bi bi-clock-history"></i>
-        <h2>No saved conversations yet</h2>
-        <p>Tap the save button or finish a recording, and it will appear here.</p>
-      </div>
-    `;
-    return;
-  }
-
-  elements.historyListContainer.innerHTML = history.map(item => {
-    const isTranscript = item.mode === 'transcribe';
-    const badge = isTranscript
-      ? `<i class="bi bi-card-text"></i> Transcript · ${ui.escapeHtml(item.sourceLang)}`
-      : `${ui.escapeHtml(item.sourceLang)} <i class="bi bi-arrow-right"></i> ${ui.escapeHtml(item.targetLang)}`;
-    return `
-    <article class="history-card" data-id="${ui.escapeHtml(String(item.id))}">
+function historyCardHtml(item) {
+  const esc = (text) => ui.escapeHtml(text);
+  const isTranscript = item.mode === 'transcribe';
+  const badge = isTranscript
+    ? `<i class="bi bi-card-text"></i> Transcript · ${esc(item.sourceLang)}`
+    : `${esc(item.sourceLang)} <i class="bi bi-arrow-right"></i> ${esc(item.targetLang)}`;
+  return `
+    <article class="history-card" data-id="${esc(item.id)}">
       <header class="history-card-head">
         <span class="history-lang-badge">${badge}</span>
-        <span class="history-date">${ui.escapeHtml(item.date)}</span>
+        <span class="history-date">${esc(item.date)}</span>
       </header>
       <div class="history-card-body">
         <div class="history-block">
           <span class="pane-title">${isTranscript ? 'Transcript' : 'Original'}</span>
-          <p>${ui.escapeHtml(item.origText || '(No speech)')}</p>
+          <p dir="auto">${esc(item.origText || '(No speech)')}</p>
         </div>
         ${isTranscript ? '' : `
         <div class="history-block history-block-trans">
           <span class="pane-title">Translation</span>
-          <p>${ui.escapeHtml(item.transText || '(No translation)')}</p>
+          <p dir="auto">${esc(item.transText || '(No translation)')}</p>
         </div>`}
       </div>
       <footer class="history-card-actions">
@@ -615,277 +454,227 @@ function renderHistoryList() {
       </footer>
     </article>
   `;
-  }).join('');
 }
 
 function handleHistoryAction(e) {
-  const btn = e.target.closest('[data-action]');
-  if (!btn) return;
-  const card = btn.closest('.history-card');
-  const id = card?.dataset.id;
-  const history = loadHistory();
-  const item = history.find(h => String(h.id) === id);
+  const action = e.target.closest('[data-action]')?.dataset.action;
+  const id = e.target.closest('.history-card')?.dataset.id;
+  const item = action && historyStore.list().find((h) => String(h.id) === id);
   if (!item) return;
 
-  const action = btn.dataset.action;
-  if (action === 'copy-orig') {
-    ui.copyToClipboard(item.origText || '', 'Original copied!');
-  } else if (action === 'copy-trans') {
-    ui.copyToClipboard(item.transText || '', 'Translation copied!');
-  } else if (action === 'delete') {
-    const remaining = history.filter(h => String(h.id) !== id);
-    localStorage.setItem('soniox_history', JSON.stringify(remaining));
+  if (action === 'copy-orig') ui.copyToClipboard(item.origText, 'Copied');
+  if (action === 'copy-trans') ui.copyToClipboard(item.transText, 'Translation copied');
+  if (action === 'delete') {
+    const restore = historyStore.remove(id);
     renderHistoryList();
-    ui.showToast('Conversation deleted', 'info');
+    ui.showToast('Conversation deleted', 'info', {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          restore();
+          renderHistoryList();
+        },
+      },
+    });
   }
 }
 
-// --- View Switching (History / Transcribe / Translator) ---
+function clearHistory() {
+  if (!confirm('Delete all saved conversations? This cannot be undone.')) return;
+  historyStore.clear();
+  renderHistoryList();
+  ui.showToast('History cleared');
+}
+
+// --- Views (History / Transcribe / Translator) ---
 function isTranscribeMode() {
-  return appSettings.mode === 'transcribe';
+  return settings.mode === 'transcribe';
 }
 
-function applyModeClass() {
-  document.body.classList.toggle('mode-transcribe', isTranscribeMode());
-}
-
+/** Transcribe and Translator share the live sheet; switching changes the session type. */
 function switchView(view) {
   const isHistory = view === 'history';
-
-  // Transcribe and Translator share the live sheet; switching between them changes the session type
   if (!isHistory) {
     const mode = view === 'transcribe' ? 'transcribe' : 'translate';
-    if (mode !== appSettings.mode) {
-      if (recordingState !== 'idle') {
-        ui.showToast('Finish or discard the current session before switching modes.', 'warning');
+    if (mode !== settings.mode) {
+      if (state !== 'idle') {
+        ui.showToast('Finish or discard this conversation before switching modes.', 'warning');
         return;
       }
-      appSettings.mode = mode;
-      localStorage.setItem('soniox_translator_settings', JSON.stringify(appSettings));
-      applyModeClass();
-      renderPanes();
+      settings.mode = mode;
+      settingsStore.save(settings);
     }
+    render();
+  } else {
+    renderHistoryList();
   }
 
-  if (isHistory) renderHistoryList();
+  document.body.classList.toggle('mode-transcribe', isTranscribeMode());
   document.body.classList.toggle('view-history', isHistory);
-  const activeTab = isHistory ? 'history' : (isTranscribeMode() ? 'transcribe' : 'translator');
-  [
-    [elements.tabHistory, 'history'],
-    [elements.tabTranscribe, 'transcribe'],
-    [elements.tabTranslator, 'translator'],
-  ].forEach(([tab, name]) => {
-    tab?.classList.toggle('active', name === activeTab);
-    tab?.setAttribute('aria-selected', String(name === activeTab));
-  });
-  elements.paneOptionsMenu?.classList.add('d-none');
+  for (const [id, name] of [['tabHistory', 'history'], ['tabTranscribe', 'transcribe'], ['tabTranslator', 'translator']]) {
+    $(id).classList.toggle('active', name === view);
+    $(id).setAttribute('aria-current', name === view ? 'page' : 'false');
+  }
+  setMenuOpen(false);
 }
 
-// --- Text Size Modal UI Synchronization ---
-function syncTextSizeModalUI() {
-  const currentSize = ui.getFontSize();
-  if (elements.textSizeValueDisplay) elements.textSizeValueDisplay.textContent = `${currentSize}px`;
-  if (elements.textSizeSlider) elements.textSizeSlider.value = currentSize;
+function render() {
+  const { original, translation } = splitTokens(soniox.getTokens());
+  const options = { bySpeaker: settings.enableSpeakerDiarization };
+  const target = languageName(settings.targetLanguage);
+  const [originalHint, translationHint] = {
+    connecting: ['Connecting…', ''],
+    recording: ['Listening… go ahead and speak.', `The ${target} translation will appear here.`],
+  }[state] || ['Tap Start and speak. Your words will appear here.', `The ${target} translation will appear here.`];
 
-  elements.btnPresetSmall?.classList.toggle('active', currentSize === 14);
-  elements.btnPresetDefault?.classList.toggle('active', currentSize === 18);
-  elements.btnPresetLarge?.classList.toggle('active', currentSize === 24);
+  ui.renderPane($('origTranslateContainer'), groupTokens(original, options), originalHint);
+  ui.renderPane($('targetTranslateContainer'), groupTokens(translation, options), translationHint);
 }
 
-// --- Rendering Panes ---
-// Soniox can deliver many results per second; coalesce them into at most one
-// DOM update per animation frame (and none while the tab is hidden).
-let renderScheduled = false;
-
-function renderPanes() {
-  if (renderScheduled) return;
-  renderScheduled = true;
-  requestAnimationFrame(() => {
-    renderScheduled = false;
-    renderPanesNow();
-  });
+function setMenuOpen(open) {
+  $('paneOptionsMenu').classList.toggle('d-none', !open);
+  $('paneOptionsBtn').setAttribute('aria-expanded', String(open));
 }
 
-function renderPanesNow() {
-  const trgName = LANGUAGE_NAMES[appSettings.targetLanguage] || 'English';
-  ui.renderTranslationPanes(
-    elements.origTranslateContainer,
-    elements.targetTranslateContainer,
-    soniox.finalTokens,
-    soniox.nonFinalTokens,
-    {
-      enableSpeakerDiarization: appSettings.enableSpeakerDiarization,
-      targetLangName: trgName
-    }
-  );
+function isMenuOpen() {
+  return !$('paneOptionsMenu').classList.contains('d-none');
 }
 
-// --- Soniox Callbacks ---
-function setupSonioxCallbacks() {
-  soniox.on('partialResult', () => {
-    renderPanes();
-  });
+// --- Copy & Export ---
+function copyPane(which, message) {
+  ui.copyToClipboard(joinText(splitTokens(soniox.getTokens())[which]), message);
+}
 
-  soniox.on('finished', () => {
-    if (recordingState === 'recording') {
-      setRecordingState('paused');
-    }
-  });
+function openExport() {
+  if (soniox.getTokens().length === 0) {
+    ui.showToast('Nothing to export yet. Record something first.', 'warning');
+    return;
+  }
+  modals.export?.show();
+}
 
-  soniox.on('error', ({ status, message }) => {
-    if (status === 'api_key_missing' || status === 'api_key_invalid') {
-      if (modals.settings) modals.settings.show();
-    }
-    ui.showToast(`Error: ${message || status}`, 'danger');
-    setRecordingState('idle');
+function exportAs(format) {
+  const tokens = soniox.getTokens();
+  const stamp = new Date(sessionId);
+  const pad = (n) => String(n).padStart(2, '0');
+  const name = `soniox-${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}`;
+  const [content, type] = {
+    txt: () => [toTxt(tokens, isTranscribeMode() ? null : languageName(settings.targetLanguage)), 'text/plain'],
+    srt: () => [toSrt(tokens), 'text/plain'],
+    json: () => [toJson(tokens), 'application/json'],
+  }[format]();
+  modals.export?.hide();
+  ui.downloadFile(content, `${name}.${format}`, type);
+}
+
+// --- Text size ---
+function setTextSize(size) {
+  ui.setFontSize(size);
+  syncTextSizeUI();
+}
+
+function syncTextSizeUI() {
+  const size = ui.getFontSize();
+  $('textSizeValueDisplay').textContent = `${size}px`;
+  $('textSizeSlider').value = size;
+  document.querySelectorAll('.text-size-preset-btn').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.size) === size);
   });
 }
 
 // --- Event Listeners ---
 function setupEventListeners() {
-  // Action Buttons
-  elements.btnStartListening?.addEventListener('click', () => startTranslation(false));
-  elements.btnPauseRecording?.addEventListener('click', () => pauseTranslation());
-  elements.btnResumeRecording?.addEventListener('click', () => resumeTranslation());
-  elements.btnDiscardRecording?.addEventListener('click', () => discardTranslation());
-  elements.btnDoneRecording?.addEventListener('click', () => doneTranslation());
+  const onClick = (id, handler) => $(id).addEventListener('click', handler);
 
-  // Settings Modal Triggers
-  elements.btnOpenSettings?.addEventListener('click', () => {
-    if (modals.settings) modals.settings.show();
-  });
+  // Session controls
+  onClick('btnStartListening', () => startSession());
+  onClick('btnPauseRecording', () => pauseSession());
+  onClick('btnFinishRecording', finishSession);
+  onClick('btnResumeRecording', () => startSession({ resume: true }));
+  onClick('btnDiscardRecording', discardSession);
+  onClick('btnDoneRecording', finishSession);
+  onClick('btnOpenSettings', () => modals.settings?.show());
+  onClick('btnExport', openExport);
+  $('sourceLangSelect').addEventListener('change', onLanguageChange);
+  $('targetLangSelect').addEventListener('change', onLanguageChange);
 
-  // Language Dropdowns
-  elements.sourceLangSelect?.addEventListener('change', onLanguageChange);
-  elements.targetLangSelect?.addEventListener('change', onLanguageChange);
+  // Tabs & history
+  onClick('tabHistory', () => switchView('history'));
+  onClick('tabTranscribe', () => switchView('transcribe'));
+  onClick('tabTranslator', () => switchView('translator'));
+  onClick('historyListContainer', handleHistoryAction);
+  onClick('clearHistoryBtn', clearHistory);
 
-  elements.audioSourceSelect?.addEventListener('change', updateAudioSourceUI);
-
-
-  // Save to History Button Trigger
-  elements.btnSaveToHistory?.addEventListener('click', () => {
-    saveCurrentRecordingToHistory();
-  });
-
-  const getTokens = () => [...soniox.finalTokens, ...soniox.nonFinalTokens];
-
-  elements.exportTxtBtn?.addEventListener('click', () => {
-    ui.exportToTxt(getTokens(), `soniox-translation-${Date.now()}.txt`);
-    if (modals.export) modals.export.hide();
-  });
-  elements.exportSrtBtn?.addEventListener('click', () => {
-    ui.exportToSrt(getTokens(), `soniox-translation-${Date.now()}.srt`);
-    if (modals.export) modals.export.hide();
-  });
-  elements.exportJsonBtn?.addEventListener('click', () => {
-    ui.exportToJson(getTokens(), `soniox-translation-${Date.now()}.json`);
-    if (modals.export) modals.export.hide();
-  });
-
-  // Bottom Tabs
-  elements.tabHistory?.addEventListener('click', () => switchView('history'));
-  elements.historyListContainer?.addEventListener('click', handleHistoryAction);
-  elements.clearHistoryBtn?.addEventListener('click', () => {
-    if (!confirm('Delete all saved conversations? This cannot be undone.')) return;
-    localStorage.removeItem('soniox_history');
-    renderHistoryList();
-    ui.showToast('History cleared', 'info');
-  });
-  elements.tabTranscribe?.addEventListener('click', () => switchView('transcribe'));
-  elements.tabTranslator?.addEventListener('click', () => switchView('translator'));
-
-  // Options Menu Popover (Screenshot 1)
-  elements.paneOptionsBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    elements.paneOptionsMenu?.classList.toggle('d-none');
-  });
-
-  // Close options menu when tapping outside
+  // Options menu: any click, on an item or elsewhere, closes it
   document.addEventListener('click', (e) => {
-    if (!elements.paneOptionsMenu?.classList.contains('d-none') && !elements.paneOptionsBtn?.contains(e.target)) {
-      elements.paneOptionsMenu?.classList.add('d-none');
-    }
+    setMenuOpen($('paneOptionsBtn').contains(e.target) && !isMenuOpen());
+  });
+  onClick('menuRotateBtn', () => ui.toggleRotateTranscription($('origTranslateContainer')));
+  onClick('menuCopyOrigBtn', () => copyPane('original', 'Text copied'));
+  onClick('menuCopyTransBtn', () => copyPane('translation', `${languageName(settings.targetLanguage)} copied`));
+  onClick('menuExportBtn', openExport);
+  onClick('menuSettingsBtn', () => modals.settings?.show());
+  onClick('menuTextSizeBtn', () => {
+    syncTextSizeUI();
+    modals.textSize?.show();
   });
 
-  elements.menuRotateBtn?.addEventListener('click', () => {
-    ui.toggleRotateTranscription(elements.origTranslateContainer);
-    elements.paneOptionsMenu?.classList.add('d-none');
+  // Export & text size sheets
+  onClick('exportTxtBtn', () => exportAs('txt'));
+  onClick('exportSrtBtn', () => exportAs('srt'));
+  onClick('exportJsonBtn', () => exportAs('json'));
+  $('textSizeSlider').addEventListener('input', (e) => setTextSize(e.target.value));
+  document.querySelectorAll('.text-size-preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setTextSize(btn.dataset.size));
   });
 
-  elements.menuCopyOrigBtn?.addEventListener('click', () => {
-    const all = [...soniox.finalTokens, ...soniox.nonFinalTokens];
-    const origTokens = all.filter(t => t.translation_status !== 'translation');
-    const text = origTokens.map(t => t.text).join('');
-    ui.copyToClipboard(text, 'Original text copied!');
-    elements.paneOptionsMenu?.classList.add('d-none');
+  // Settings
+  $('settingsModal').addEventListener('show.bs.modal', fillSettingsForm);
+  $('settingsModal').addEventListener('shown.bs.modal', () => {
+    if (!soniox.getApiKey()) $('apiKeyInput').focus();
+  });
+  $('settingsForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveSettingsForm();
+  });
+  $('audioSourceSelect').addEventListener('change', updateAudioSourceUI);
+  onClick('toggleApiKeyVisibility', () => {
+    const reveal = $('apiKeyInput').type === 'password';
+    $('apiKeyInput').type = reveal ? 'text' : 'password';
+    $('toggleApiKeyVisibility').innerHTML = `<i class="bi bi-eye${reveal ? '-slash' : ''}"></i>`;
+  });
+  navigator.mediaDevices?.addEventListener?.('devicechange', enumerateMicrophones);
+
+  // Leaving the page
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveDraft();
+  });
+  window.addEventListener('pagehide', saveDraft);
+  window.addEventListener('beforeunload', (e) => {
+    if (state === 'recording' || state === 'finishing') e.preventDefault();
   });
 
-  elements.menuCopyTransBtn?.addEventListener('click', () => {
-    const all = [...soniox.finalTokens, ...soniox.nonFinalTokens];
-    const transTokens = all.filter(t => t.translation_status === 'translation');
-    const text = transTokens.map(t => t.text).join('');
-    const trgName = LANGUAGE_NAMES[appSettings.targetLanguage] || 'English';
-    ui.copyToClipboard(text, `${trgName} translation copied!`);
-    elements.paneOptionsMenu?.classList.add('d-none');
-  });
+  window.addEventListener('keydown', handleShortcut);
+}
 
-  elements.menuTextSizeBtn?.addEventListener('click', () => {
-    elements.paneOptionsMenu?.classList.add('d-none');
-    syncTextSizeModalUI();
-    if (modals.textSize) modals.textSize.show();
-  });
+/** Space starts, pauses and resumes; Escape closes the menu or pauses. */
+function handleShortcut(e) {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector('.modal.show')) return;
+  const focused = document.activeElement;
 
-  elements.textSizeSlider?.addEventListener('input', (e) => {
-    const size = parseInt(e.target.value, 10);
-    ui.setFontSize(size);
-    syncTextSizeModalUI();
-  });
+  if (e.key === 'Escape') {
+    if (isMenuOpen()) setMenuOpen(false);
+    else pauseSession();
+    return;
+  }
 
-  elements.btnPresetSmall?.addEventListener('click', () => {
-    ui.setFontSize(14);
-    syncTextSizeModalUI();
-  });
-
-  elements.btnPresetDefault?.addEventListener('click', () => {
-    ui.setFontSize(18);
-    syncTextSizeModalUI();
-  });
-
-  elements.btnPresetLarge?.addEventListener('click', () => {
-    ui.setFontSize(24);
-    syncTextSizeModalUI();
-  });
-
-  // Save Settings Modal
-  elements.saveApiKeyBtn?.addEventListener('click', () => {
-    const key = elements.apiKeyInput?.value || '';
-    soniox.setApiKey(key);
-    saveCurrentSettings();
-    ui.showToast('Settings saved!', 'success');
-    if (modals.settings) modals.settings.hide();
-  });
-
-  elements.toggleApiKeyVisibility?.addEventListener('click', () => {
-    if (!elements.apiKeyInput) return;
-    const isPw = elements.apiKeyInput.type === 'password';
-    elements.apiKeyInput.type = isPw ? 'text' : 'password';
-    elements.toggleApiKeyVisibility.innerHTML = isPw ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
-  });
-
-  // Keyboard Shortcuts (Space to toggle, Escape to cancel)
-  window.addEventListener('keydown', (e) => {
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-
-    if (e.code === 'Space' && !e.repeat) {
-      e.preventDefault();
-      if (recordingState === 'idle') startTranslation(false);
-      else if (recordingState === 'recording') pauseTranslation();
-      else if (recordingState === 'paused') resumeTranslation();
-    } else if (e.key === 'Escape') {
-      if (recordingState === 'recording' || recordingState === 'paused') {
-        e.preventDefault();
-        discardTranslation();
-      }
-    }
-  });
+  if (e.code !== 'Space' || document.body.classList.contains('view-history')) return;
+  if (focused?.matches('input, textarea, select')) return;
+  // Someone moving through the page by keyboard presses buttons with Space.
+  if (focused?.matches('button, a') && focused.matches(':focus-visible')) return;
+  e.preventDefault();
+  if (state === 'idle') startSession();
+  else if (state === 'paused') startSession({ resume: true });
+  else pauseSession();
 }

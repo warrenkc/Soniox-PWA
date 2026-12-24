@@ -1,140 +1,79 @@
 /**
- * PWA Installation and Service Worker Manager
- * Handles install prompts for Android/Chrome/Edge and step-by-step guidance for iOS/iPad Safari.
+ * PWA installation, updates and offline notice.
+ * Install buttons (.btn-install-pwa) stay hidden until installing is possible.
  */
-
 export class PWAInstaller {
-  constructor() {
+  constructor(ui) {
+    this.ui = ui;
     this.deferredPrompt = null;
-    this.isInstalled = false;
-    this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    this.isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    // iPads identify themselves as Macs, but Macs have no touch screen.
+    this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    this.isStandalone = window.navigator.standalone === true
+      || ['standalone', 'window-controls-overlay', 'minimal-ui'].some((mode) => window.matchMedia(`(display-mode: ${mode})`).matches);
   }
 
   init() {
     this.registerServiceWorker();
-    this.setupInstallPrompt();
+    this.setupInstall();
     this.setupNetworkMonitor();
   }
 
-  registerServiceWorker() {
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker
-          .register('./sw.js')
-          .then((reg) => {
-            console.log('[PWA] Service Worker registered successfully with scope:', reg.scope);
-
-            // Listen for service worker updates
-            reg.addEventListener('updatefound', () => {
-              const newWorker = reg.installing;
-              newWorker?.addEventListener('statechange', () => {
-                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  this.notifyUpdateAvailable();
-                }
-              });
-            });
-          })
-          .catch((err) => {
-            console.warn('[PWA] Service Worker registration failed:', err);
-          });
+  async registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      const registration = await navigator.serviceWorker.register('./sw.js');
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) this.notifyUpdateAvailable();
+        });
       });
+    } catch (err) {
+      console.warn('[PWA] Service Worker registration failed:', err);
     }
   }
 
-  setupInstallPrompt() {
-    const installBtns = document.querySelectorAll('.btn-install-pwa');
+  setupInstall() {
+    const buttons = document.querySelectorAll('.btn-install-pwa');
+    const setAvailable = (available) => buttons.forEach((btn) => btn.classList.toggle('d-none', !available));
 
-    // If already in standalone mode, hide install buttons
-    if (this.isStandalone) {
-      installBtns.forEach(btn => btn.classList.add('d-none'));
-      return;
-    }
+    setAvailable(this.isIOS && !this.isStandalone);
+    if (this.isStandalone) return;
 
-    // Capture Chrome/Android/Edge beforeinstallprompt
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       this.deferredPrompt = e;
-      installBtns.forEach(btn => btn.classList.remove('d-none'));
+      setAvailable(true);
     });
-
-    // App installed event
     window.addEventListener('appinstalled', () => {
       this.deferredPrompt = null;
-      this.isInstalled = true;
-      installBtns.forEach(btn => btn.classList.add('d-none'));
-      console.log('[PWA] App successfully installed!');
+      setAvailable(false);
     });
-
-    // Click handler for install buttons
-    installBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.triggerInstall();
-      });
-    });
-
-    // If iOS Safari, make install button visible and open iOS modal
-    if (this.isIOS && !this.isStandalone) {
-      installBtns.forEach(btn => btn.classList.remove('d-none'));
-    }
-  }
-
-  async triggerInstall() {
-    if (this.deferredPrompt) {
-      this.deferredPrompt.prompt();
-      const choice = await this.deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        console.log('[PWA] User accepted installation prompt');
-      } else {
-        console.log('[PWA] User dismissed installation prompt');
+    buttons.forEach((btn) => btn.addEventListener('click', async () => {
+      if (!this.deferredPrompt) {
+        document.getElementById('iosInstallHelp')?.classList.toggle('d-none');
+        return;
       }
-      this.deferredPrompt = null;
-    } else if (this.isIOS) {
-      // Show iOS modal guide
-      const iosModalEl = document.getElementById('iosInstallModal');
-      if (iosModalEl && window.bootstrap) {
-        const modal = new window.bootstrap.Modal(iosModalEl);
-        modal.show();
-      }
-    } else {
-      // General prompt or alert
-      alert('To install this app on your device, use your browser menu and choose "Add to Home Screen" or "Install App".');
-    }
+      const prompt = this.deferredPrompt;
+      this.deferredPrompt = null; // The browser allows each prompt only once.
+      setAvailable(false);
+      prompt.prompt();
+      await prompt.userChoice;
+    }));
   }
 
   setupNetworkMonitor() {
-    const offlineBanner = document.getElementById('offlineBanner');
-    const updateNetworkStatus = () => {
-      if (!navigator.onLine) {
-        offlineBanner?.classList.remove('d-none');
-      } else {
-        offlineBanner?.classList.add('d-none');
-      }
-    };
-
-    window.addEventListener('online', updateNetworkStatus);
-    window.addEventListener('offline', updateNetworkStatus);
-    updateNetworkStatus();
+    const update = () => document.getElementById('offlineBanner')?.classList.toggle('d-none', navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    update();
   }
 
   notifyUpdateAvailable() {
-    const container = document.getElementById('toastContainer');
-    if (!container) return;
-
-    const toastEl = document.createElement('div');
-    toastEl.className = 'toast align-items-center text-bg-primary border-0 show mb-2 shadow';
-    toastEl.innerHTML = `
-      <div class="d-flex">
-        <div class="toast-body">
-          <i class="bi bi-arrow-repeat me-1"></i> A new version of Soniox STT is ready.
-          <button id="reloadAppBtn" class="btn btn-sm btn-light ms-2">Update</button>
-        </div>
-        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
-      </div>
-    `;
-    container.appendChild(toastEl);
-    document.getElementById('reloadAppBtn')?.addEventListener('click', () => {
-      window.location.reload();
+    this.ui.showToast('A new version is ready', 'primary', {
+      sticky: true,
+      action: { label: 'Update', onClick: () => window.location.reload() },
     });
   }
 }
