@@ -166,13 +166,14 @@ export class UIManager {
 
     groups.forEach((group, i) => {
       const block = flow.children[i] || flow.appendChild(this.createBlock());
-      const { badge, final, interim } = block._parts;
+      const { badge, final, interim, copyBtn } = block._parts;
       const speakerIndex = (parseInt(group.speaker, 10) || 1) - 1;
       badge.hidden = !group.speaker;
       badge.className = `badge rounded-pill speaker-badge ${SPEAKER_COLORS[speakerIndex % SPEAKER_COLORS.length]}`;
       setText(badge, group.speaker ? `Speaker ${group.speaker}` : '');
       setText(final, group.final);
       setText(interim, group.interim);
+      copyBtn.hidden = !(group.final + group.interim).trim();
     });
     this.followLatest(container);
   }
@@ -189,8 +190,21 @@ export class UIManager {
     const interim = document.createElement('span');
     interim.className = 'interim-words';
     speech.append(final, interim);
-    block.append(badge, speech);
-    block._parts = { badge, final, interim };
+    const body = document.createElement('div');
+    body.className = 'speaker-body';
+    body.append(badge, speech);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'copy-block-btn';
+    copyBtn.title = 'Copy';
+    copyBtn.setAttribute('aria-label', 'Copy this text');
+    copyBtn.innerHTML = '<i class="bi bi-copy" aria-hidden="true"></i>';
+    // Reads the text on click, so a block that is still growing copies in full.
+    copyBtn.addEventListener('click', () => this.copyToClipboard(speech.textContent, 'Text copied'));
+
+    block.append(body, copyBtn);
+    block._parts = { badge, final, interim, copyBtn };
     return block;
   }
 

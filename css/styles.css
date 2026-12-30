@@ -298,7 +298,49 @@ html, body {
 }
 
 .speaker-segment {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin-bottom: 0.5rem;
+}
+
+.speaker-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Sticky, so it stays in reach while a long block scrolls past */
+.copy-block-btn {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.copy-block-btn[hidden] {
+  display: none;
+}
+
+.copy-block-btn:hover,
+.copy-block-btn:focus-visible {
+  color: var(--gem-emerald-3);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.copy-block-btn:active {
+  transform: scale(0.95);
 }
 
 .speaker-speech {
@@ -965,7 +1007,7 @@ body.is-recording .action-controls-container {
      so shift it across the equal-width right pane plus the 1px divider. */
   .pane-actions {
     position: absolute !important;
-    top: 20px;
+    top: 14px;
     right: calc(20px - 100% - 1px);
     z-index: 100;
   }

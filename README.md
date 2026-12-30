@@ -35,7 +35,7 @@ Optimized to look and perform across **cell phones (iOS & Android)**, **iPads / 
 - **Adjustable text size**.
 
 ### 📤 5. Copy & Export
-- **Copy** the original or the translation.
+- **Copy** the original or the translation, or a single block with the button beside it.
 - **Text (`.txt`)**: Original and translation in separate sections, with speaker labels.
 - **Subtitles (`.srt`)**: Timed subtitles of the original speech (Soniox gives no timing for translations).
 - **JSON (`.json`)**: Full token data with confidence scores and timestamps.
