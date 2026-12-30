@@ -28,6 +28,7 @@ export class SonioxService {
     this.attempt = 0; // Bumped to abandon a start that is still in progress.
     this.segment = 0;
     this.timeOffset = 0;
+    this.segmentStartedAt = 0;
 
     this.wantsWakeLock = false;
     this.wakeLock = null;
@@ -83,6 +84,7 @@ export class SonioxService {
     this.keepPendingWords();
     this.segment += 1;
     this.timeOffset = this.finalTokens.reduce((end, t) => Math.max(end, t.end_ms ?? 0), 0);
+    this.segmentStartedAt = Date.now();
   }
 
   /** Words the server never confirmed are still worth keeping. */
@@ -96,7 +98,10 @@ export class SonioxService {
     const pending = [];
     for (const raw of result.tokens || []) {
       const token = { ...raw, segment: this.segment };
-      if (token.start_ms != null) token.start_ms += this.timeOffset;
+      if (token.start_ms != null) {
+        token.spoken_at = this.segmentStartedAt + token.start_ms; // Time of day, as epoch ms.
+        token.start_ms += this.timeOffset;
+      }
       if (token.end_ms != null) token.end_ms += this.timeOffset;
       (token.is_final ? this.finalTokens : pending).push(token);
     }

@@ -166,11 +166,14 @@ export class UIManager {
 
     groups.forEach((group, i) => {
       const block = flow.children[i] || flow.appendChild(this.createBlock());
-      const { badge, final, interim, copyBtn } = block._parts;
+      const { badge, time, final, interim, copyBtn } = block._parts;
       const speakerIndex = (parseInt(group.speaker, 10) || 1) - 1;
       badge.hidden = !group.speaker;
       badge.className = `badge rounded-pill speaker-badge ${SPEAKER_COLORS[speakerIndex % SPEAKER_COLORS.length]}`;
       setText(badge, group.speaker ? `Speaker ${group.speaker}` : '');
+      const showTime = Boolean(group.speaker) && group.spokenAt != null;
+      time.hidden = !showTime;
+      setText(time, showTime ? formatTimeOfDay(group.spokenAt) : '');
       setText(final, group.final);
       setText(interim, group.interim);
       copyBtn.hidden = !(group.final + group.interim).trim();
@@ -182,6 +185,8 @@ export class UIManager {
     const block = document.createElement('div');
     block.className = 'speaker-segment';
     const badge = document.createElement('span');
+    const time = document.createElement('span');
+    time.className = 'speaker-time';
     const speech = document.createElement('div');
     speech.className = 'speaker-speech';
     speech.dir = 'auto'; // Arabic, Hebrew, Persian and Urdu read right to left.
@@ -192,7 +197,7 @@ export class UIManager {
     speech.append(final, interim);
     const body = document.createElement('div');
     body.className = 'speaker-body';
-    body.append(badge, speech);
+    body.append(badge, time, speech);
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
@@ -204,7 +209,7 @@ export class UIManager {
     copyBtn.addEventListener('click', () => this.copyToClipboard(speech.textContent, 'Text copied'));
 
     block.append(body, copyBtn);
-    block._parts = { badge, final, interim, copyBtn };
+    block._parts = { badge, time, final, interim, copyBtn };
     return block;
   }
 
@@ -280,6 +285,13 @@ export class UIManager {
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
   }
+}
+
+/** Local 24-hour time, such as "14:32". */
+function formatTimeOfDay(epochMs) {
+  const date = new Date(epochMs);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** Updates an element's text, appending in place when it only grew. */

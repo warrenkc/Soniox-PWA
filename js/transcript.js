@@ -18,14 +18,22 @@ export function splitTokens(tokens) {
   const original = [];
   const translation = [];
   let speaker = null;
+  let segment = null;
+  const turnStarts = new Map(); // speaker -> when their latest turn began
 
   for (const token of tokens) {
     if (token.translation_status === 'translation') {
       // Translated tokens may omit the speaker: they follow the speech they translate.
-      translation.push(token.speaker == null && speaker != null ? { ...token, speaker } : token);
+      // They have no timing either, so they take the start of that speaker's turn.
+      const translated = { ...token, speaker: token.speaker ?? speaker };
+      translated.spoken_at ??= turnStarts.get(translated.speaker);
+      translation.push(translated);
       continue;
     }
+    const newTurn = token.segment !== segment || (token.speaker != null && token.speaker !== speaker);
+    segment = token.segment;
     if (token.speaker != null) speaker = token.speaker;
+    if (newTurn) turnStarts.set(speaker, token.spoken_at);
     original.push(token);
     if (token.translation_status === 'none') translation.push(token);
   }
@@ -51,7 +59,7 @@ export function groupTokens(tokens, { bySpeaker = false } = {}) {
   for (const token of tokens) {
     const speaker = bySpeaker && token.speaker != null ? String(token.speaker) : (bySpeaker && current?.speaker) || null;
     if (!current || current.segment !== token.segment || current.speaker !== speaker) {
-      current = { speaker, segment: token.segment, final: '', interim: '' };
+      current = { speaker, segment: token.segment, spokenAt: token.spoken_at ?? null, final: '', interim: '' };
       groups.push(current);
     }
     if (token.is_final) current.final += token.text;

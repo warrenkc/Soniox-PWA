@@ -379,6 +379,14 @@ html, body {
   display: inline-block;
 }
 
+/* Time of day the speaker started */
+.speaker-time {
+  margin-left: 6px;
+  font-size: 9px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .speaker-badge-green {
   background: rgba(16, 185, 129, 0.16) !important;
   color: #047857 !important;
