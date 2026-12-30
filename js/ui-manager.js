@@ -9,6 +9,10 @@ const SPEAKER_COLORS = ['speaker-badge-green', 'speaker-badge-blue', 'speaker-ba
 const TOAST_MS = { danger: 9000, warning: 5000 };
 const DEFAULT_TOAST_MS = 2800;
 const ACTION_TOAST_MS = 8000;
+// Local date and time, such as "Dec 30, 2:32 PM".
+const SPOKEN_AT_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
+});
 
 /** Counts recorded time and shows it in every [data-timer] element. */
 class SessionTimer {
@@ -173,7 +177,7 @@ export class UIManager {
       setText(badge, group.speaker ? `Speaker ${group.speaker}` : '');
       const showTime = Boolean(group.speaker) && group.spokenAt != null;
       time.hidden = !showTime;
-      setText(time, showTime ? formatTimeOfDay(group.spokenAt) : '');
+      setText(time, showTime ? SPOKEN_AT_FORMAT.format(group.spokenAt) : '');
       setText(final, group.final);
       setText(interim, group.interim);
       copyBtn.hidden = !(group.final + group.interim).trim();
@@ -285,13 +289,6 @@ export class UIManager {
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
   }
-}
-
-/** Local 24-hour time, such as "14:32". */
-function formatTimeOfDay(epochMs) {
-  const date = new Date(epochMs);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** Updates an element's text, appending in place when it only grew. */

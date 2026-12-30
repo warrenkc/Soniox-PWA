@@ -1,5 +1,5 @@
 // Soniox Translator PWA Service Worker
-const CACHE_NAME = 'soniox-translator-v2.7.0';
+const CACHE_NAME = 'soniox-translator-v2.8.0';
 
 const PRECACHE_ASSETS = [
   './',

@@ -379,7 +379,7 @@ html, body {
   display: inline-block;
 }
 
-/* Time of day the speaker started */
+/* Date and time the speaker started */
 .speaker-time {
   margin-left: 6px;
   font-size: 9px;
